@@ -11,6 +11,12 @@ create table if not exists public.proyectos (
   actualizado_en timestamptz not null default now()
 );
 
+alter table public.proyectos
+  drop constraint if exists proyectos_datos_tamano_max;
+alter table public.proyectos
+  add constraint proyectos_datos_tamano_max
+  check (octet_length(datos::text) <= 10485760);
+
 alter table public.proyectos enable row level security;
 
 drop policy if exists "El docente lee solo su proyecto" on public.proyectos;

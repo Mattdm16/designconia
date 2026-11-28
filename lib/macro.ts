@@ -209,7 +209,8 @@ function normalizarFuente(v: unknown): FuenteCurricular | null {
     tipo
   };
   const emisor = textoOpcional(crudo.emisor).trim();
-  const url = textoOpcional(crudo.url).trim();
+  const urlCruda = textoOpcional(crudo.url).trim();
+  const url = /^\s*(?:javascript|data|vbscript):/i.test(urlCruda) ? "" : urlCruda;
   const identificador = textoOpcional(crudo.identificador).trim();
   const fecha = textoOpcional(crudo.fechaPublicacion).trim();
   if (emisor) fuente.emisor = emisor;

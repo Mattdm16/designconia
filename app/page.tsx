@@ -13,7 +13,7 @@ import { MicrocurriculoFicha } from "@/components/ficha/Microcurriculo";
 import { textoLegible } from "@/lib/errores";
 import { borrarClaveSesion, guardarClaveSesion, leerClaveSesion } from "@/lib/clave";
 import { duplicarDocumento, marcarFinalizado, type NivelCatalogo } from "@/lib/catalogo";
-import { nombreRespaldo, parsearRespaldo, serializarRespaldo } from "@/lib/respaldo";
+import { MAX_RESPALDO_BYTES, nombreRespaldo, parsearRespaldo, serializarRespaldo } from "@/lib/respaldo";
 import {
   bajarProyecto,
   cerrarSesionNube,
@@ -24,6 +24,7 @@ import {
 } from "@/lib/nube";
 import type { SupabaseClient } from "@supabase/supabase-js";
 import type { BrandKit, NivelDiseno } from "@/lib/diseno";
+import type { ConfigDocumentoFormal, IdentidadInstitucional } from "@/lib/proyecto";
 import {
   aplicarVistaMacroV3,
   leerVistaMacroV3,
@@ -59,7 +60,7 @@ import { definirAlineacion, existeAlineacion, quitarAlineacion } from "@/lib/ali
 import { SUGERENCIAS_APERTURA_MACRO } from "@/lib/promptMacro";
 import { SUGERENCIAS_APERTURA_MESO } from "@/lib/promptMeso";
 import { SUGERENCIAS_APERTURA_NEUTRAS } from "@/lib/inicio";
-import { mencionaOtroNivel, pideNuevoDocumento, parsearRespuestaInicio } from "@/lib/inicio";
+import { mencionaOtroNivel, nivelPedidoEnTexto, pideNuevoDocumento, parsearRespuestaInicio } from "@/lib/inicio";
 import {
   MAX_PDFS_POR_ENVIO,
   LIMITE_PDF_BYTES,
@@ -234,6 +235,14 @@ export default function Page() {
   const destinoInicioRef = useRef<ModuloActivo | null>(null);
   const ultimaPeticion = useRef("");
   const avisoRef = useRef<number | null>(null);
+  const [confirmacionNuevoDoc, setConfirmacionNuevoDoc] = useState<{
+    texto: string;
+    nivel: ModuloActivo | null;
+  } | null>(null);
+  const [envioNuevoPendiente, setEnvioNuevoPendiente] = useState<{
+    texto: string;
+    destino: ModuloActivo | "inicio";
+  } | null>(null);
 
   /**
    * El proveedor a veces cierra un turno con finish_reason normal y cero
@@ -746,6 +755,11 @@ export default function Page() {
 
         estadoV3Ref.current = guardado.estado;
         setVersionProyecto((v) => v + 1);
+        const marcoPersistidoId =
+          guardado.estado.seleccion.modulo === "macro" ? guardado.estado.seleccion.documentoId : null;
+        if (marcoPersistidoId) {
+          setMarco((prev) => (prev && prev.id !== marcoPersistidoId ? { ...prev, id: marcoPersistidoId } : prev));
+        }
         const temporalPendiente = guardado.clavesTemporalesPendientes.length > 0;
         if (legadosPendientesRef.current) {
           const limpieza = cargarEstadoPersistido(window.localStorage);
@@ -823,6 +837,11 @@ export default function Page() {
 
         estadoV3Ref.current = guardado.estado;
         setVersionProyecto((v) => v + 1);
+        const progPersistidoId =
+          guardado.estado.seleccion.modulo === "meso" ? guardado.estado.seleccion.documentoId : null;
+        if (progPersistidoId) {
+          setPrograma((prev) => (prev && prev.id !== progPersistidoId ? { ...prev, id: progPersistidoId } : prev));
+        }
         const temporalPendiente = guardado.clavesTemporalesPendientes.length > 0;
         if (legadosPendientesRef.current) {
           const limpieza = cargarEstadoPersistido(window.localStorage);
@@ -860,8 +879,7 @@ export default function Page() {
     const peticion = propia
       ? fetch("/api/salud", {
           method: "POST",
-          headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({ clave: propia })
+          headers: { "x-clave-ia": propia }
         })
       : fetch("/api/salud");
     peticion
@@ -975,9 +993,15 @@ export default function Page() {
   }
 
   /* -------- autoscroll -------- */
+  const nMensajesActivos =
+    moduloActivo === "macro"
+      ? mensajesMacro.length
+      : moduloActivo === "meso"
+        ? mensajesMeso.length
+        : mensajes.length;
   useEffect(() => {
     scrollRef.current?.scrollTo({ top: scrollRef.current.scrollHeight, behavior: "smooth" });
-  }, [mensajes, enviando]);
+  }, [nMensajesActivos, enviando]);
 
   /* -------- abortar al desmontar -------- */
   useEffect(() => () => abortRef.current?.abort(), []);
@@ -1048,7 +1072,16 @@ export default function Page() {
     crudoMesoRef.current = r.vista.crudo;
   }
 
-  /** Guarda el agregado y, si verifica, lo deja como fuente y refresca la vista. */
+  /** Refresca únicamente la vista visible que coincida con la selección actual. */
+  function recargarVistaActiva(estado: EstadoGuardadoV3) {
+    if (estado.seleccion.modulo === "macro") mostrarVistaMacro(estado);
+    else if (estado.seleccion.modulo === "meso") recargarMeso(estado);
+    else if (estado.seleccion.modulo === "micro" || estado.seleccion.modulo === "inicio") {
+      mostrarVistaMicro(estado);
+    }
+  }
+
+  /** Guarda el agregado y, si verifica, lo deja como fuente y refresca la vista activa. */
   function persistirProyecto(estado: EstadoGuardadoV3, exito: string) {
     const guardado = guardarEstadoV3(window.localStorage, estado);
     if (!guardado.ok) {
@@ -1058,31 +1091,40 @@ export default function Page() {
       return;
     }
     estadoV3Ref.current = guardado.estado;
-    recargarMeso(guardado.estado);
+    recargarVistaActiva(guardado.estado);
     setVersionProyecto((v) => v + 1);
+    setAvisoPersistencia(null);
     mostrarAviso(exito);
   }
 
   function vincularAsignaturaAlPrograma(asignaturaId: string) {
-    const base = estadoV3Ref.current;
+    const base = guardarVistaActual() ?? estadoV3Ref.current;
     const prog = programaRef.current;
     if (!base || !prog) return;
-    const siguiente = vincularAsignaturaAPrograma(base, prog.id, asignaturaId);
+    const programaId =
+      (base.seleccion.modulo === "meso" ? base.seleccion.documentoId : null) || prog.id;
+    if (!programaId) {
+      setAvisoPersistencia("No pude vincular esa asignatura. No se cambió nada.");
+      return;
+    }
+    const siguiente = vincularAsignaturaAPrograma(base, programaId, asignaturaId);
     if (!siguiente) {
       setAvisoPersistencia("No pude vincular esa asignatura. No se cambió nada.");
       return;
     }
+    setAvisoPersistencia(null);
     persistirProyecto(siguiente, "Asignatura vinculada al programa.");
   }
 
   function desvincularAsignaturaDelPrograma(asignaturaId: string) {
-    const base = estadoV3Ref.current;
+    const base = guardarVistaActual() ?? estadoV3Ref.current;
     if (!base) return;
     const siguiente = desvincularAsignatura(base, asignaturaId);
     if (!siguiente) {
       setAvisoPersistencia("No pude desvincular esa asignatura. No se cambió nada.");
       return;
     }
+    setAvisoPersistencia(null);
     persistirProyecto(siguiente, "Asignatura desvinculada. La ficha se conserva.");
   }
 
@@ -1125,6 +1167,10 @@ export default function Page() {
   }
 
   function importarRespaldo(archivo: File) {
+    if (archivo.size > MAX_RESPALDO_BYTES) {
+      mostrarAviso("El archivo de respaldo supera los 15 MB permitidos. No se cambió nada.");
+      return;
+    }
     archivo
       .text()
       .then((texto) => {
@@ -1201,16 +1247,46 @@ export default function Page() {
     persistirProyecto({ ...base, proyecto }, "Marca guardada en el proyecto.");
   }
 
+  function guardarFormal(identidad: IdentidadInstitucional, config: ConfigDocumentoFormal) {
+    const base = estadoV3Ref.current;
+    if (!base || scopeV3NoSoportadoRef.current) return;
+    const proyecto = clonarProyecto(base.proyecto);
+    proyecto.identidadInstitucional = { ...identidad };
+    const lista = [...(proyecto.configuracionesFormales ?? [])];
+    const idx = lista.findIndex((c) => c.nivel === config.nivel && c.documentoId === config.documentoId);
+    if (idx === -1) lista.push({ ...config });
+    else lista[idx] = { ...config };
+    proyecto.configuracionesFormales = lista;
+    const guardado = guardarEstadoV3(window.localStorage, { ...base, proyecto });
+    if (!guardado.ok) {
+      setAvisoPersistencia(
+        "Los cambios del documento final siguen en esta sesión, pero no se pudieron guardar en el navegador."
+      );
+      return;
+    }
+    estadoV3Ref.current = guardado.estado;
+    setVersionProyecto((v) => v + 1);
+  }
+
   /**
    * Crea o quita la alineación de un borde (Macro→Meso o Meso→Micro) sin tocar
    * documentos ni conversaciones. La matriz se repinta sola con el cambio.
    */
   function alternarAlineacion(origen: NodoCurricular, destino: NodoCurricular) {
-    const base = estadoV3Ref.current;
+    const base = guardarVistaActual() ?? estadoV3Ref.current;
     if (!base || scopeV3NoSoportadoRef.current) return;
-    const siguiente = existeAlineacion(base.proyecto, origen, destino)
-      ? quitarAlineacion(base, origen, destino)
-      : definirAlineacion(base, origen, destino);
+    const progIdActivo = base.seleccion.modulo === "meso" ? base.seleccion.documentoId : null;
+    const origenFinal =
+      origen.tipo === "resultado_programa" && !origen.contextoId && progIdActivo
+        ? { ...origen, contextoId: progIdActivo }
+        : origen;
+    const destinoFinal =
+      destino.tipo === "resultado_programa" && !destino.contextoId && progIdActivo
+        ? { ...destino, contextoId: progIdActivo }
+        : destino;
+    const siguiente = existeAlineacion(base.proyecto, origenFinal, destinoFinal)
+      ? quitarAlineacion(base, origenFinal, destinoFinal)
+      : definirAlineacion(base, origenFinal, destinoFinal);
     if (!siguiente) {
       setAvisoPersistencia("No pude actualizar la alineación. No se cambió nada.");
       return;
@@ -1225,6 +1301,7 @@ export default function Page() {
     estadoV3Ref.current = guardado.estado;
     recargarMeso(guardado.estado);
     setVersionProyecto((v) => v + 1);
+    setAvisoPersistencia(null);
   }
 
   function idProyectoActual(): string {
@@ -1350,9 +1427,10 @@ export default function Page() {
    * vuelve al lienzo (inicio para Micro) para conversar el nuevo desde cero.
    * "Conversación nueva" sigue existiendo para el borrado total y explícito.
    */
-  function nuevoDocumento(modulo: ModuloActivo) {
+  function nuevoDocumento(modulo: ModuloActivo, opciones?: { silencioso?: boolean }) {
     if (enviando || scopeV3NoSoportadoRef.current) return;
     abortRef.current?.abort();
+    destinoInicioRef.current = null;
     try {
       const base = guardarVistaActual() ?? estadoV3Ref.current;
       if (!base) {
@@ -1392,7 +1470,9 @@ export default function Page() {
         modulo === "micro"
           ? { modulo: "inicio" as const, documentoId: null }
           : { modulo, documentoId: null };
-      const conSeleccion: EstadoGuardadoV3 = { ...base, seleccion };
+      const conversaciones = { ...base.conversaciones };
+      delete conversaciones[modulo === "micro" ? "inicio" : `${modulo}:sin-documento`];
+      const conSeleccion: EstadoGuardadoV3 = { ...base, conversaciones, seleccion };
       estadoV3Ref.current = conSeleccion;
       docIdPorModuloRef.current[modulo] = null;
 
@@ -1410,13 +1490,15 @@ export default function Page() {
         estadoV3Ref.current = guardado.estado;
       }
       setVersionProyecto((v) => v + 1);
-      mostrarAviso(
-        modulo === "micro"
-          ? "Listo para una nueva asignatura: lo anterior quedó guardado en el proyecto."
-          : modulo === "meso"
-            ? "Listo para un nuevo programa: lo anterior quedó guardado en el proyecto."
-            : "Listo para un nuevo marco: lo anterior quedó guardado en el proyecto."
-      );
+      if (!opciones?.silencioso) {
+        mostrarAviso(
+          modulo === "micro"
+            ? "Listo para una nueva asignatura: lo anterior quedó guardado en el proyecto."
+            : modulo === "meso"
+              ? "Listo para un nuevo programa: lo anterior quedó guardado en el proyecto."
+              : "Listo para un nuevo marco: lo anterior quedó guardado en el proyecto."
+        );
+      }
     } catch (errorNuevo) {
       setAvisoPersistencia(
         `No pude empezar un documento nuevo (${nombreErrorPersistencia(errorNuevo)}). No se perdió nada: seguís donde estabas.`
@@ -2805,6 +2887,30 @@ export default function Page() {
      o de documento nuevo también pasa por el enrutador. */
   const seleccionParaEnvio = estadoV3Ref.current?.seleccion ?? null;
   const enInicio = !estadoV3Ref.current || seleccionParaEnvio?.modulo === "inicio";
+
+  useEffect(() => {
+    if (!envioNuevoPendiente || enviando) return;
+    const { texto, destino } = envioNuevoPendiente;
+    setEnvioNuevoPendiente(null);
+    if (destino === "macro") void enviarMacro(texto);
+    else if (destino === "meso") void enviarMeso(texto);
+    else if (destino === "micro") void enviar(texto);
+    else void enviarInicio(texto);
+  }, [envioNuevoPendiente, enviando, enviar, enviarMacro, enviarMeso, enviarInicio]);
+
+  function confirmarNuevoDocumentoDesdeChat() {
+    if (!confirmacionNuevoDoc) return;
+    const { texto, nivel } = confirmacionNuevoDoc;
+    setConfirmacionNuevoDoc(null);
+    if (nivel) {
+      nuevoDocumento(nivel, { silencioso: true });
+      setEnvioNuevoPendiente({ texto, destino: nivel });
+    } else {
+      nuevoHilo();
+      setEnvioNuevoPendiente({ texto, destino: "inicio" });
+    }
+  }
+
   const chatEnviar = (t: string) => {
     const texto = t.trim();
     if (!texto || enviando) return;
@@ -2818,10 +2924,16 @@ export default function Page() {
       void enviar(texto);
       return;
     }
-    if (mencionaOtroNivel(texto, moduloActivo) || pideNuevoDocumento(texto)) {
+    if (pideNuevoDocumento(texto)) {
+      const nivel = nivelPedidoEnTexto(texto) ?? mencionaOtroNivel(texto, moduloActivo);
+      setConfirmacionNuevoDoc({ texto, nivel });
+      return;
+    }
+    if (mencionaOtroNivel(texto, moduloActivo)) {
       void enviarRouterCambio(texto, moduloActivo);
       return;
     }
+    setConfirmacionNuevoDoc(null);
     void (esMacro ? enviarMacro(texto) : esMeso ? enviarMeso(texto) : enviar(texto));
   };
   const textoPildora = esMacro
@@ -2979,6 +3091,55 @@ export default function Page() {
       proyectoEnVista.asignaturas.length > 0);
 
   /* ------------------------------------------------------------------ */
+  /* Espacio Proyecto: gestión sin chat ni ficha. Volver no pierde nada.  */
+  /* ------------------------------------------------------------------ */
+
+  if (espacio === "proyecto") {
+    return (
+      <div className="relative flex h-screen flex-col overflow-hidden bg-seedling">
+        <Ondas />
+        {avisoPersistencia && (
+          <div className="relative z-10 shrink-0 px-3 pt-3 sm:px-6">
+            <AvisoPersistencia texto={avisoPersistencia} />
+          </div>
+        )}
+        <ProyectoHub
+          proyecto={proyectoEnVista}
+          accionDocumento={accionNivel}
+          hayExpediente={hayExpediente}
+          onCopiarExpediente={copiarExpediente}
+          onDescargarExpedientePdf={descargarExpedientePdf}
+          onAbrir={abrirDesdeCatalogo}
+          onDuplicar={duplicarDesdeCatalogo}
+          onFinalizar={alternarFinalizado}
+          onDescargarRespaldo={descargarRespaldo}
+          onRestaurarRespaldo={importarRespaldo}
+          nubeLista={nubeDisponible()}
+          nubeEmail={nubeEmail}
+          nubeOcupado={nubeOcupado}
+          nubeMensaje={nubeMensaje}
+          onEntrarNube={entrarNube}
+          onSalirNube={salirNube}
+          onSubirNube={subirNube}
+          onBajarNube={bajarNube}
+          estadoAsistente={etiquetaSalud}
+          asistenteFalla={asistenteFalla}
+          hayClave={claveUsuario !== null}
+          onGuardarClave={guardarClavePropia}
+          onBorrarClave={borrarClavePropia}
+          temaOscuro={temaOscuro}
+          onCambiarTema={alternarTema}
+          hayAlgoQueBorrar={hayAlgoQueBorrar}
+          alcanceBloqueado={scopeV3NoSoportado}
+          onEmpezarDeCero={nuevo}
+          onVolver={() => setEspacio("trabajo")}
+        />
+        {aviso && <Aviso texto={aviso} onCerrar={() => setAviso(null)} />}
+      </div>
+    );
+  }
+
+  /* ------------------------------------------------------------------ */
   /* Modo conversación: solo el chat. Sin ficha, sin rieles, sin tabs.   */
   /* ------------------------------------------------------------------ */
 
@@ -3058,6 +3219,23 @@ export default function Page() {
               onAbrirDocumento: (nivel, id) => abrirDocumento(nivel, id),
               onAdjuntar: adjuntarArchivos
             }}
+            confirmacionNuevoDoc={
+              confirmacionNuevoDoc
+                ? {
+                    texto: confirmacionNuevoDoc.texto,
+                    nivelLabel:
+                      confirmacionNuevoDoc.nivel === "macro"
+                        ? "Marco educativo"
+                        : confirmacionNuevoDoc.nivel === "meso"
+                          ? "Programa académico"
+                          : confirmacionNuevoDoc.nivel === "micro"
+                            ? "Microcurrículo"
+                            : null
+                  }
+                : null
+            }
+            onConfirmarNuevoDoc={confirmarNuevoDocumentoDesdeChat}
+            onCancelarNuevoDoc={() => setConfirmacionNuevoDoc(null)}
             deshabilitado={!hidratado || sinClave || scopeV3NoSoportado}
             motivoDeshabilitado={
               scopeV3NoSoportado
@@ -3092,57 +3270,9 @@ export default function Page() {
             documentoId={scope.documentoId}
             onVolver={() => setModoDiseno(false)}
             onGuardarMarca={guardarMarca}
+            onGuardarFormal={guardarFormal}
           />
         </div>
-        {aviso && <Aviso texto={aviso} onCerrar={() => setAviso(null)} />}
-      </div>
-    );
-  }
-
-  /* ------------------------------------------------------------------ */
-  /* Espacio Proyecto: gestión sin chat ni ficha. Volver no pierde nada.  */
-  /* ------------------------------------------------------------------ */
-
-  if (espacio === "proyecto") {
-    return (
-      <div className="relative flex h-screen flex-col overflow-hidden bg-seedling">
-        <Ondas />
-        {avisoPersistencia && (
-          <div className="relative z-10 shrink-0 px-3 pt-3 sm:px-6">
-            <AvisoPersistencia texto={avisoPersistencia} />
-          </div>
-        )}
-        <ProyectoHub
-          proyecto={proyectoEnVista}
-          accionDocumento={accionNivel}
-          hayExpediente={hayExpediente}
-          onCopiarExpediente={copiarExpediente}
-          onDescargarExpedientePdf={descargarExpedientePdf}
-          onAbrir={abrirDesdeCatalogo}
-          onDuplicar={duplicarDesdeCatalogo}
-          onFinalizar={alternarFinalizado}
-          onDescargarRespaldo={descargarRespaldo}
-          onRestaurarRespaldo={importarRespaldo}
-          nubeLista={nubeDisponible()}
-          nubeEmail={nubeEmail}
-          nubeOcupado={nubeOcupado}
-          nubeMensaje={nubeMensaje}
-          onEntrarNube={entrarNube}
-          onSalirNube={salirNube}
-          onSubirNube={subirNube}
-          onBajarNube={bajarNube}
-          estadoAsistente={etiquetaSalud}
-          asistenteFalla={asistenteFalla}
-          hayClave={claveUsuario !== null}
-          onGuardarClave={guardarClavePropia}
-          onBorrarClave={borrarClavePropia}
-          temaOscuro={temaOscuro}
-          onCambiarTema={alternarTema}
-          hayAlgoQueBorrar={hayAlgoQueBorrar}
-          alcanceBloqueado={scopeV3NoSoportado}
-          onEmpezarDeCero={nuevo}
-          onVolver={() => setEspacio("trabajo")}
-        />
         {aviso && <Aviso texto={aviso} onCerrar={() => setAviso(null)} />}
       </div>
     );
@@ -3153,13 +3283,13 @@ export default function Page() {
   /* ------------------------------------------------------------------ */
 
   return (
-    <div className="relative flex h-screen flex-col gap-3 overflow-hidden bg-seedling p-3 sm:p-4 xl:flex-row">
+    <div className="relative flex h-dvh flex-col gap-3 overflow-hidden bg-seedling p-3 sm:p-4 xl:flex-row">
       <Ondas />
 
       {/* Chat: conductor de la conversación */}
       {chatVisible && (
         <aside
-          className="relative z-10 flex max-h-[38vh] min-h-[11rem] shrink-0 flex-col rounded-[18px] border border-white/60 bg-crema/70 p-2.5 shadow-tarjeta xl:max-h-none xl:w-[480px]"
+          className="relative z-10 flex max-h-[38vh] min-h-[11rem] shrink-0 flex-col overflow-hidden rounded-[18px] border border-white/60 bg-crema/70 p-2.5 shadow-tarjeta xl:h-full xl:max-h-full xl:min-h-0 xl:w-[480px]"
           aria-label="Asistente"
         >
           <div className="flex shrink-0 items-center gap-2 px-1 pb-1.5">
@@ -3196,6 +3326,23 @@ export default function Page() {
               onAbrirDocumento: (nivel, id) => abrirDocumento(nivel, id),
               onAdjuntar: adjuntarArchivos
             }}
+            confirmacionNuevoDoc={
+              confirmacionNuevoDoc
+                ? {
+                    texto: confirmacionNuevoDoc.texto,
+                    nivelLabel:
+                      confirmacionNuevoDoc.nivel === "macro"
+                        ? "Marco educativo"
+                        : confirmacionNuevoDoc.nivel === "meso"
+                          ? "Programa académico"
+                          : confirmacionNuevoDoc.nivel === "micro"
+                            ? "Microcurrículo"
+                            : null
+                  }
+                : null
+            }
+            onConfirmarNuevoDoc={confirmarNuevoDocumentoDesdeChat}
+            onCancelarNuevoDoc={() => setConfirmacionNuevoDoc(null)}
             deshabilitado={!hidratado || sinClave || scopeV3NoSoportado}
             motivoDeshabilitado={
               scopeV3NoSoportado
@@ -3210,7 +3357,7 @@ export default function Page() {
       )}
 
       {/* Ficha */}
-      <div className="relative z-10 flex min-h-0 min-w-0 flex-1 flex-col gap-2">
+      <div className="relative z-10 flex min-h-0 min-w-0 flex-1 flex-col gap-2 overflow-hidden">
         {avisoPersistencia && <AvisoPersistencia texto={avisoPersistencia} />}
         <header className="flex shrink-0 flex-wrap items-center gap-2 rounded-[18px] border border-white/60 bg-crema/95 px-3 py-2 shadow-tarjeta">
           {!chatVisible && (
@@ -3290,7 +3437,7 @@ export default function Page() {
           </div>
         )}
 
-        <div className="min-h-0 flex-1 overflow-y-auto pr-0.5">
+        <div className="min-h-0 flex-1 overflow-y-auto overscroll-contain pr-0.5">
           {esMacro ? (
             marco && (
               <MarcoFicha

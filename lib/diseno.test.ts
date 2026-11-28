@@ -185,6 +185,11 @@ prueba("esSvgSeguro bloquea contenido activo", () => {
   assert(!esSvgSeguro('<svg><circle onclick="x()"/></svg>'), "manejadores bloqueados");
   assert(!esSvgSeguro('<svg><a href="javascript:x">y</a></svg>'), "javascript: bloqueado");
   assert(!esSvgSeguro('<svg><foreignObject><body/></foreignObject></svg>'), "foreignObject bloqueado");
+  assert(esSvgSeguro('<svg xmlns="http://www.w3.org/2000/svg"><defs><g id="a"><circle r="3"/></g></defs><use href="#a"/></svg>'), "use interno permitido");
+  assert(!esSvgSeguro('<svg><animate attributeName="href" to="javascript:alert(1)"/></svg>'), "animate bloqueado");
+  assert(!esSvgSeguro('<svg><style>@import url(https://evil.example/x.css);</style></svg>'), "import externo bloqueado");
+  assert(!esSvgSeguro('<svg><image href="https://evil.example/track.png"/></svg>'), "href externo bloqueado");
+  assert(!esSvgSeguro('<svg><a href="&#x6a;avascript:x">y</a></svg>'), "entidad XML bloqueada");
 });
 
 prueba("validarDiseno detecta bloques rotos y refs vacías", () => {
@@ -220,6 +225,29 @@ prueba("los guardas aceptan documentos válidos y rechazan basura", () => {
   const kit = brandKitPorDefecto();
   assert(esBrandKit(kit), "kit por defecto válido");
   assert(!esBrandKit({ ...kit, activos: [{ id: "a" }] }), "activo incompleto inválido");
+  assert(
+    !esBrandKit({
+      ...kit,
+      activos: [{ id: "a", nombre: "x.png", tipo: "logo", mime: "image/png", dataUrl: "https://evil.example/x.png", tamanoBytes: 10 }]
+    }),
+    "URL externa en activo rechazada"
+  );
+  const svgMal = btoa('<svg xmlns="http://www.w3.org/2000/svg"><script>alert(1)</script></svg>');
+  assert(
+    !esBrandKit({
+      ...kit,
+      activos: [{ id: "a", nombre: "x.svg", tipo: "logo", mime: "image/svg+xml", dataUrl: `data:image/svg+xml;base64,${svgMal}`, tamanoBytes: 80 }]
+    }),
+    "SVG malicioso en base64 rechazado por esBrandKit"
+  );
+  const svgOk = btoa('<svg xmlns="http://www.w3.org/2000/svg"><circle r="4"/></svg>');
+  assert(
+    esBrandKit({
+      ...kit,
+      activos: [{ id: "a", nombre: "ok.svg", tipo: "logo", mime: "image/svg+xml", dataUrl: `data:image/svg+xml;base64,${svgOk}`, tamanoBytes: 64 }]
+    }),
+    "SVG limpio en base64 aceptado por esBrandKit"
+  );
 });
 
 /* ---------------------------------------------------------------- */

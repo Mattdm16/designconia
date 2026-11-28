@@ -9,6 +9,8 @@
  * Sin ventana (pruebas Node), se usa un respaldo en memoria del módulo.
  */
 
+import { normalizarClave } from "./errores.ts";
+
 export const CLAVE_SESION_CLAVE_IA = "designconia.claveIA";
 
 let respaldoMemoria: string | null = null;
@@ -34,10 +36,10 @@ export function leerClaveSesion(): string | null {
   return respaldoMemoria;
 }
 
-/** Guarda la clave solo para esta sesión. Lanza si está vacía. */
+/** Guarda la clave solo para esta sesión. Lanza si está vacía o contiene caracteres no válidos. */
 export function guardarClaveSesion(clave: string): void {
-  const limpia = clave.trim();
-  if (!limpia) throw new Error("La clave está vacía.");
+  const limpia = normalizarClave(clave);
+  if (!limpia) throw new Error("La clave está vacía o tiene caracteres no válidos.");
   if (hayAlmacenSesion()) {
     try {
       window.sessionStorage.setItem(CLAVE_SESION_CLAVE_IA, limpia);
@@ -69,10 +71,9 @@ export function resolverClaveIA(
   claveDocente: unknown,
   claveServidor: unknown
 ): { clave: string | null; esPropia: boolean } {
-  const propia = typeof claveDocente === "string" && claveDocente.trim() ? claveDocente.trim() : null;
+  const propia = typeof claveDocente === "string" ? normalizarClave(claveDocente) : "";
   if (propia) return { clave: propia, esPropia: true };
-  const entorno =
-    typeof claveServidor === "string" && claveServidor.trim() ? claveServidor.trim() : null;
+  const entorno = typeof claveServidor === "string" ? normalizarClave(claveServidor) : "";
   if (entorno) return { clave: entorno, esPropia: false };
   return { clave: null, esPropia: false };
 }

@@ -160,6 +160,70 @@ export type AlineacionCurricular = {
   justificacion?: string;
 };
 
+export type TamanoLogoFormal = "pequeno" | "mediano" | "grande" | "destacado";
+
+/** Identidad institucional compartida por todos los documentos finales del proyecto. */
+export type IdentidadInstitucional = {
+  institucion: string;
+  facultad: string;
+  departamento: string;
+  leyendaPieDefault: string;
+  tamanoLogo?: TamanoLogoFormal;
+};
+
+export type EstadoDocumentoFormal = "borrador" | "en_revision" | "aprobado";
+
+export type SeccionesDocumentoFormal = {
+  logoPrincipal: boolean;
+  logoSecundario: boolean;
+  membretePortada: boolean;
+  codigoFormato: boolean;
+  controlVersiones: boolean;
+  estadoDocumento: boolean;
+  historialCambios: boolean;
+  datoNormativo: boolean;
+  cuadroFirmas: boolean;
+  paginacionPie: boolean;
+  referenciaPie: boolean;
+  leyendaPie: boolean;
+};
+
+export type RegistroCambioFormal = {
+  id: string;
+  version: string;
+  fecha: string;
+  descripcion: string;
+  responsable: string;
+};
+
+export type FirmanteFormal = {
+  id: string;
+  rol: string;
+  nombre: string;
+  cargo: string;
+};
+
+/** Configuración formal editable por documento (toggles, control, historial, firmas y pie). */
+export type ConfigDocumentoFormal = {
+  id: string;
+  nivel: "macro" | "meso" | "micro";
+  documentoId: string;
+  secciones: SeccionesDocumentoFormal;
+  codigoFormato: string;
+  versionDocumento: string;
+  estadoDocumento: EstadoDocumentoFormal;
+  fechaElaboracion: string;
+  fechaActualizacion: string;
+  periodoVigencia: string;
+  ubicacionHistorial: "inicio" | "final";
+  historialCambios: RegistroCambioFormal[];
+  datoNormativoEtiqueta: string;
+  datoNormativoValor: string;
+  firmantes: FirmanteFormal[];
+  referenciaPie: string;
+  leyendaPie: string;
+};
+
 /** Agregado raíz local del proyecto; no representa una institución global. */
 export type ProyectoCurricular = {
   id: string;
@@ -174,6 +238,10 @@ export type ProyectoCurricular = {
   brandKits: BrandKit[];
   /** Diseños de documento de la Fase 2, uno por documento curricular. */
   disenos: DisenoDocumento[];
+  /** Identidad institucional compartida para los documentos finales. */
+  identidadInstitucional?: IdentidadInstitucional;
+  /** Configuraciones formales por documento (identidad, control, firmas y pie). */
+  configuracionesFormales?: ConfigDocumentoFormal[];
 };
 
 /* -------------------------------------------------------------------------- */
@@ -546,6 +614,88 @@ function idsDelProyecto(proyecto: ProyectoCurricular): string[] {
   ];
 }
 
+const CLAVES_SECCION_FORMAL: ReadonlyArray<keyof SeccionesDocumentoFormal> = [
+  "logoPrincipal",
+  "logoSecundario",
+  "membretePortada",
+  "codigoFormato",
+  "controlVersiones",
+  "estadoDocumento",
+  "historialCambios",
+  "datoNormativo",
+  "cuadroFirmas",
+  "paginacionPie",
+  "referenciaPie",
+  "leyendaPie"
+];
+
+function esIdentidadInstitucional(valor: unknown): valor is IdentidadInstitucional {
+  if (!esRegistro(valor)) return false;
+  return (
+    esTexto(valor.institucion) &&
+    esTexto(valor.facultad) &&
+    esTexto(valor.departamento) &&
+    esTexto(valor.leyendaPieDefault) &&
+    (valor.tamanoLogo === undefined ||
+      ["pequeno", "mediano", "grande", "destacado"].includes(String(valor.tamanoLogo)))
+  );
+}
+
+function esRegistroCambioFormal(valor: unknown): valor is RegistroCambioFormal {
+  if (!esRegistro(valor)) return false;
+  return (
+    esTexto(valor.id) &&
+    Boolean(valor.id.trim()) &&
+    esTexto(valor.version) &&
+    esTexto(valor.fecha) &&
+    esTexto(valor.descripcion) &&
+    esTexto(valor.responsable)
+  );
+}
+
+function esFirmanteFormal(valor: unknown): valor is FirmanteFormal {
+  if (!esRegistro(valor)) return false;
+  return (
+    esTexto(valor.id) &&
+    Boolean(valor.id.trim()) &&
+    esTexto(valor.rol) &&
+    esTexto(valor.nombre) &&
+    esTexto(valor.cargo)
+  );
+}
+
+function esConfigDocumentoFormal(valor: unknown): valor is ConfigDocumentoFormal {
+  if (!esRegistro(valor)) return false;
+  if (
+    !esTexto(valor.id) ||
+    !valor.id.trim() ||
+    (valor.nivel !== "macro" && valor.nivel !== "meso" && valor.nivel !== "micro") ||
+    !esTexto(valor.documentoId) ||
+    !esRegistro(valor.secciones) ||
+    !CLAVES_SECCION_FORMAL.every((k) => typeof (valor.secciones as Registro)[k] === "boolean") ||
+    !esTexto(valor.codigoFormato) ||
+    !esTexto(valor.versionDocumento) ||
+    !["borrador", "en_revision", "aprobado"].includes(String(valor.estadoDocumento)) ||
+    !esTexto(valor.fechaElaboracion) ||
+    !esTexto(valor.fechaActualizacion) ||
+    !esTexto(valor.periodoVigencia) ||
+    (valor.ubicacionHistorial !== "inicio" && valor.ubicacionHistorial !== "final") ||
+    !Array.isArray(valor.historialCambios) ||
+    valor.historialCambios.length > 20 ||
+    !valor.historialCambios.every(esRegistroCambioFormal) ||
+    !esTexto(valor.datoNormativoEtiqueta) ||
+    !esTexto(valor.datoNormativoValor) ||
+    !Array.isArray(valor.firmantes) ||
+    valor.firmantes.length > 6 ||
+    !valor.firmantes.every(esFirmanteFormal) ||
+    !esTexto(valor.referenciaPie) ||
+    !esTexto(valor.leyendaPie)
+  ) {
+    return false;
+  }
+  return true;
+}
+
 function esProyectoCurricular(valor: unknown): valor is ProyectoCurricular {
   if (!esRegistro(valor)) return false;
   if (
@@ -569,7 +719,12 @@ function esProyectoCurricular(valor: unknown): valor is ProyectoCurricular {
     (valor.brandKits !== undefined &&
       (!Array.isArray(valor.brandKits) || !valor.brandKits.every(esBrandKit))) ||
     (valor.disenos !== undefined &&
-      (!Array.isArray(valor.disenos) || !valor.disenos.every(esDisenoDocumento)))
+      (!Array.isArray(valor.disenos) || !valor.disenos.every(esDisenoDocumento))) ||
+    (valor.identidadInstitucional !== undefined &&
+      !esIdentidadInstitucional(valor.identidadInstitucional)) ||
+    (valor.configuracionesFormales !== undefined &&
+      (!Array.isArray(valor.configuracionesFormales) ||
+        !valor.configuracionesFormales.every(esConfigDocumentoFormal)))
   ) {
     return false;
   }

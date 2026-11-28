@@ -63,15 +63,32 @@ export function validarFilaProyecto(v: unknown): EstadoGuardadoV3 | null {
   return esEstadoGuardadoV3(datos) ? datos : null;
 }
 
-/** Envía un enlace mágico al correo del docente (sin contraseña). */
+/** Envía un enlace mágico al correo del docente (sin contraseña ni registro abierto). */
 export async function iniciarSesionNube(
   c: SupabaseClient,
   email: string
 ): Promise<{ ok: true } | { ok: false; motivo: string }> {
   const limpio = email.trim().toLowerCase();
   if (!/.+@.+\..+/.test(limpio)) return { ok: false, motivo: "Escribe un correo válido." };
-  const { error } = await c.auth.signInWithOtp({ email: limpio });
-  if (error) return { ok: false, motivo: error.message || "No se pudo enviar el enlace." };
+  const emailRedirectTo =
+    typeof window !== "undefined" ? window.location.origin : undefined;
+  const { error } = await c.auth.signInWithOtp({
+    email: limpio,
+    options: {
+      shouldCreateUser: false,
+      ...(emailRedirectTo ? { emailRedirectTo } : {})
+    }
+  });
+  if (error) {
+    const msg = error.message || "";
+    if (/signups not allowed/i.test(msg)) {
+      return {
+        ok: false,
+        motivo: "Esta cuenta no está habilitada. Pide que te inviten desde el panel de Supabase."
+      };
+    }
+    return { ok: false, motivo: msg || "No se pudo enviar el enlace." };
+  }
   return { ok: true };
 }
 
@@ -85,8 +102,9 @@ export async function subirProyecto(
   estado: EstadoGuardadoV3,
   appVersion: string
 ): Promise<{ ok: true } | { ok: false; motivo: string }> {
-  const { data } = await c.auth.getSession();
-  const ownerId = data.session?.user?.id ?? "";
+  const { data: userData, error: userError } = await c.auth.getUser();
+  const ownerId = userData.user?.id ?? "";
+  if (userError || !ownerId) return { ok: false, motivo: "Inicia sesión primero." };
   let fila: FilaProyecto;
   try {
     fila = construirFilaProyecto(ownerId, estado, appVersion);
@@ -102,12 +120,12 @@ export async function subirProyecto(
 export async function bajarProyecto(
   c: SupabaseClient
 ): Promise<{ ok: true; estado: EstadoGuardadoV3 } | { ok: false; motivo: string }> {
-  const { data } = await c.auth.getSession();
-  if (!data.session) return { ok: false, motivo: "Inicia sesión primero." };
+  const { data: userData, error: userError } = await c.auth.getUser();
+  if (userError || !userData.user) return { ok: false, motivo: "Inicia sesión primero." };
   const { data: fila, error } = await c
     .from("proyectos")
     .select("datos")
-    .eq("owner_id", data.session.user.id)
+    .eq("owner_id", userData.user.id)
     .maybeSingle();
   if (error) return { ok: false, motivo: error.message || "No se pudo descargar el proyecto." };
   if (!fila) return { ok: false, motivo: "Todavía no hay copia en la nube para esta cuenta." };

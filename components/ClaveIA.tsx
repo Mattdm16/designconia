@@ -3,6 +3,7 @@
 import { useState } from "react";
 
 import { Icono } from "@/components/Icono";
+import { leerClaveSesion } from "@/lib/clave";
 
 /**
  * Clave de IA aportada por el docente (BYOK). La clave vive solo en la
@@ -25,8 +26,8 @@ export function ClaveIAPanel({
   const [resultado, setResultado] = useState<string | null>(null);
 
   async function probar() {
-    const candidata = valor.trim();
-    if (!candidata && !hayClave) {
+    const candidata = valor.trim() || (hayClave ? (leerClaveSesion() ?? "") : "");
+    if (!candidata) {
       setResultado("Escribe tu clave para probarla.");
       return;
     }
@@ -35,8 +36,7 @@ export function ClaveIAPanel({
     try {
       const res = await fetch("/api/salud", {
         method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify(candidata ? { clave: candidata } : {})
+        headers: { "x-clave-ia": candidata }
       });
       const cuerpo = (await res.json()) as { conexion?: string; mensaje?: string };
       setResultado(

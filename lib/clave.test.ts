@@ -47,6 +47,20 @@ prueba("resolverClaveIA prefiere la del docente y distingue origen", () => {
   assert(entorno.clave === "srv-1" && !entorno.esPropia, "cae a la del servidor");
   const ninguna = resolverClaveIA(null, undefined);
   assert(ninguna.clave === null && !ninguna.esPropia, "sin claves, null");
+  const conPrefijo = resolverClaveIA('  Bearer "sk-limpia" ', "srv");
+  assert(conPrefijo.clave === "sk-limpia" && conPrefijo.esPropia, "limpia Bearer y comillas");
+  const conSalto = resolverClaveIA("sk-abc\r\nx-evil: 1", "srv-2");
+  assert(conSalto.clave === "srv-2" && !conSalto.esPropia, "rechaza caracteres de control en clave");
+});
+
+prueba("guardarClaveSesion rechaza saltos de línea o espacios internos", () => {
+  let lanzo = false;
+  try {
+    guardarClaveSesion("sk-123\nmal");
+  } catch {
+    lanzo = true;
+  }
+  assert(lanzo, "caracteres de control rechazados al guardar");
 });
 
 /* ---------------------------------------------------------------- */

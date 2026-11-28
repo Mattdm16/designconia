@@ -3,7 +3,7 @@
  * Uso: node lib/inicio.test.ts
  */
 
-import { mencionaOtroNivel, pideNuevoDocumento, parsearRespuestaInicio } from "./inicio.ts";
+import { mencionaOtroNivel, nivelPedidoEnTexto, pideNuevoDocumento, parsearRespuestaInicio } from "./inicio.ts";
 
 let total = 0;
 let fallos = 0;
@@ -65,10 +65,14 @@ caso("la heurística solo dispara con verbo de cambio + otro nivel", () => {
 
 caso("pideNuevoDocumento detecta arranques sin confundir ediciones", () => {
   assert(pideNuevoDocumento("quiero otro programa"), "otro programa");
+  assert(pideNuevoDocumento("quiero hacer otro documento de Física"), "otro documento");
+  assert(pideNuevoDocumento("crea un nuevo microcurrículo de Cálculo"), "nuevo microcurrículo");
   assert(pideNuevoDocumento("empecemos un marco nuevo"), "empezar marco");
   assert(pideNuevoDocumento("crear una asignatura desde cero"), "crear asignatura");
   assert(!pideNuevoDocumento("corrige la justificación"), "editar no es nuevo");
   assert(!pideNuevoDocumento(""), "vacío no es nuevo");
+  igual(nivelPedidoEnTexto("quiero un nuevo microcurrículo de Física"), "micro", "detecta microcurrículo");
+  igual(nivelPedidoEnTexto("quiero otro documento de Física"), null, "genérico sin nivel");
 });
 
 if (fallos > 0) {

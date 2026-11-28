@@ -485,7 +485,7 @@ export function MesoFicha({
   function elegirSeccion(id: SeccionMeso) {
     setAbierta(id);
     requestAnimationFrame(() => {
-      document.getElementById(`seccion-meso-${id}`)?.scrollIntoView({ behavior: "smooth", block: "start" });
+      document.getElementById(`seccion-meso-${id}`)?.scrollIntoView({ behavior: "smooth", block: "nearest" });
     });
   }
 

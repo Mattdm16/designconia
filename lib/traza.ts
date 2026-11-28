@@ -24,8 +24,6 @@ export type Traza = {
   contenido?: number;
   fin?: string | null;
   error?: string | null;
-  /** Primeros caracteres del stream del proveedor, para ver qué mandó. */
-  crudoInicio?: string;
 };
 
 type Estado = { trazas: Traza[]; total: number };

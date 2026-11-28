@@ -679,12 +679,9 @@ export async function rasterizarImagen(
   try {
     if (typeof document === "undefined") return null;
     if (mime === "image/svg+xml") {
-      const payload = dataUrl.split(",")[1] ?? "";
-      const texto = dataUrl.includes(";base64,")
-        ? Buffer.from(payload, "base64").toString("utf-8")
-        : decodeURIComponent(payload);
-      const { esSvgSeguro } = await import("./diseno.ts");
-      if (!esSvgSeguro(texto)) return null;
+      const { decodificarSvgDataUrl, esSvgSeguro } = await import("./diseno.ts");
+      const texto = decodificarSvgDataUrl(dataUrl);
+      if (!texto || !esSvgSeguro(texto)) return null;
     }
     const img = await new Promise<HTMLImageElement>((resolver, rechazar) => {
       const el = document.createElement("img");

@@ -9,6 +9,8 @@
 
 import { esEstadoGuardadoV3, type EstadoGuardadoV3 } from "./proyecto.ts";
 
+export const MAX_RESPALDO_BYTES = 15 * 1024 * 1024; // 15 MB
+
 export type ResultadoRespaldo =
   | { ok: true; estado: EstadoGuardadoV3 }
   | { ok: false; motivo: string };
@@ -20,6 +22,9 @@ export function serializarRespaldo(estado: EstadoGuardadoV3): string {
 
 /** Valida un texto de respaldo y devuelve el estado, o el motivo del rechazo. */
 export function parsearRespaldo(texto: string): ResultadoRespaldo {
+  if (texto.length > MAX_RESPALDO_BYTES) {
+    return { ok: false, motivo: "El archivo de respaldo supera los 15 MB permitidos." };
+  }
   let datos: unknown;
   try {
     datos = JSON.parse(texto);

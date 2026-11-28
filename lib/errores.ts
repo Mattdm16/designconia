@@ -63,12 +63,15 @@ export function textoLegible(v: unknown, limite = 300): string {
   return "";
 }
 
-/** Stderr de PowerShell u otros: normaliza una variable de entorno pegada. */
+/** Stderr de PowerShell u otros: normaliza una variable de entorno o clave pegada. */
 export function normalizarClave(v: string | undefined): string {
   if (!v) return "";
-  return v
+  const limpia = v
     .trim()
     .replace(/^["']|["']$/g, "") // comillas pegadas por accidente
     .replace(/^Bearer\s+/i, "") // el prefijo del header, si lo pegaron entero
+    .replace(/^["']|["']$/g, "")
     .trim();
+  if (!limpia || !/^[\x21-\x7E]+$/.test(limpia)) return "";
+  return limpia;
 }

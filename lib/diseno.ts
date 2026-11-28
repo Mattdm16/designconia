@@ -133,7 +133,7 @@ export type PlantillaDiseno = {
   colorSecundario: string;
 };
 
-export type TipoActivo = "logo" | "membrete" | "sello" | "marca_agua" | "imagen";
+export type TipoActivo = "logo" | "logo_secundario" | "membrete" | "sello" | "marca_agua" | "imagen";
 
 export type ActivoMarca = {
   id: string;
@@ -724,14 +724,50 @@ export function validarActivo(
   return { ok: true };
 }
 
-/** Rechaza SVG con contenido activo: scripts, manejadores o referencias. */
+/** Decodifica entidades numéricas XML para evitar ofuscación de cadenas activas en SVG. */
+function decodificarEntidadesXml(texto: string): string {
+  return texto
+    .replace(/&#x([0-9a-f]+);?/gi, (_, hex) => {
+      const code = Number.parseInt(hex, 16);
+      return Number.isFinite(code) && code > 0 && code <= 0x10ffff ? String.fromCodePoint(code) : "";
+    })
+    .replace(/&#(\d+);?/g, (_, dec) => {
+      const code = Number.parseInt(dec, 10);
+      return Number.isFinite(code) && code > 0 && code <= 0x10ffff ? String.fromCodePoint(code) : "";
+    });
+}
+
+/** Decodifica un dataURL de SVG sin depender de Buffer de Node. */
+export function decodificarSvgDataUrl(dataUrl: string): string | null {
+  try {
+    const comma = dataUrl.indexOf(",");
+    if (comma < 0) return null;
+    const header = dataUrl.slice(0, comma).toLowerCase();
+    const payload = dataUrl.slice(comma + 1);
+    if (header.includes(";base64")) {
+      const bin = atob(payload);
+      const bytes = new Uint8Array(bin.length);
+      for (let i = 0; i < bin.length; i++) bytes[i] = bin.charCodeAt(i);
+      return new TextDecoder().decode(bytes);
+    }
+    return decodeURIComponent(payload);
+  } catch {
+    return null;
+  }
+}
+
+/** Rechaza SVG con contenido activo, referencias externas o elementos peligrosos. */
 export function esSvgSeguro(textoSvg: string): boolean {
-  const t = textoSvg.toLowerCase();
-  if (t.includes("<script")) return false;
-  if (/on[a-z]+\s*=/.test(t)) return false;
-  if (t.includes("javascript:")) return false;
-  if (t.includes("<foreignobject")) return false;
-  if (t.includes("<iframe") || t.includes("<object") || t.includes("<embed")) return false;
+  if (!textoSvg || typeof textoSvg !== "string") return false;
+  const normalizado = decodificarEntidadesXml(textoSvg);
+  if (!/<svg[\s>]/i.test(normalizado)) return false;
+  if (/<script|<foreignobject|<iframe|<object|<embed|<animate|<set|<handler|<listener/i.test(normalizado)) {
+    return false;
+  }
+  if (/\bon[a-z]+\s*=|javascript:|vbscript:|data:text\/html/i.test(normalizado)) return false;
+  if (/@import/i.test(normalizado)) return false;
+  if (/(?:xlink:)?href\s*=\s*["']\s*(?:https?:|\/\/|data:)/i.test(normalizado)) return false;
+  if (/url\s*\(\s*["']?\s*(?:https?:|\/\/|data:)/i.test(normalizado)) return false;
   return true;
 }
 
@@ -825,21 +861,55 @@ export function esDisenoDocumento(v: unknown): v is DisenoDocumento {
   );
 }
 
+const MAX_DATAURL_ACTIVO_CHARS = Math.ceil(TOPE_ACTIVO_BYTES * 1.4) + 128;
+const MAX_DATAURL_KIT_CHARS = Math.ceil(TOPE_KIT_BYTES * 1.4) + 1024;
+const TIPOS_ACTIVO: readonly string[] = ["logo", "logo_secundario", "membrete", "sello", "marca_agua", "imagen"];
+
+function esActivoMarcaValido(a: unknown): boolean {
+  if (!esRegistro(a)) return false;
+  if (typeof a.id !== "string" || !a.id.trim() || typeof a.nombre !== "string") return false;
+  if (a.tipo !== undefined && !TIPOS_ACTIVO.includes(a.tipo as string)) return false;
+  if (typeof a.mime !== "string" || !MIMES_IMAGEN.includes(a.mime)) return false;
+  if (
+    typeof a.tamanoBytes !== "number" ||
+    !Number.isFinite(a.tamanoBytes) ||
+    a.tamanoBytes <= 0 ||
+    a.tamanoBytes > TOPE_ACTIVO_BYTES
+  ) {
+    return false;
+  }
+  if (
+    typeof a.dataUrl !== "string" ||
+    !a.dataUrl.startsWith(`data:${a.mime};`) ||
+    a.dataUrl.length > MAX_DATAURL_ACTIVO_CHARS
+  ) {
+    return false;
+  }
+  if (a.mime === "image/svg+xml") {
+    const svg = decodificarSvgDataUrl(a.dataUrl);
+    if (!svg || !esSvgSeguro(svg)) return false;
+  }
+  return true;
+}
+
 export function esBrandKit(v: unknown): v is BrandKit {
   if (!esRegistro(v)) return false;
-  return (
-    typeof v.id === "string" &&
-    typeof v.nombre === "string" &&
-    esRegistro(v.colores) &&
-    Array.isArray(v.activos) &&
-    (v.activos as unknown[]).every(
-      (a) =>
-        esRegistro(a) &&
-        typeof a.id === "string" &&
-        typeof a.nombre === "string" &&
-        typeof a.mime === "string" &&
-        typeof a.dataUrl === "string" &&
-        typeof a.tamanoBytes === "number"
-    )
-  );
+  if (
+    typeof v.id !== "string" ||
+    typeof v.nombre !== "string" ||
+    !esRegistro(v.colores) ||
+    !Array.isArray(v.activos) ||
+    v.activos.length > 16
+  ) {
+    return false;
+  }
+  let sumaDataUrl = 0;
+  let sumaDeclarada = 0;
+  for (const a of v.activos as unknown[]) {
+    if (!esActivoMarcaValido(a)) return false;
+    const activo = a as ActivoMarca;
+    sumaDataUrl += activo.dataUrl.length;
+    sumaDeclarada += activo.tamanoBytes;
+  }
+  return sumaDeclarada <= TOPE_KIT_BYTES && sumaDataUrl <= MAX_DATAURL_KIT_CHARS;
 }

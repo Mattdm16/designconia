@@ -87,23 +87,32 @@ export function parsearRespuestaInicio(
  */
 const VERBO_CAMBIO = /(cambi|pas|empez|nuev|otro|mejor|retom|sigamos? con|volv)/i;
 const NOMBRE_NIVEL: { re: RegExp; nivel: "macro" | "meso" | "micro" }[] = [
-  { re: /\bmarco\b|\bmacro\b|\bmodelo educativo\b|\blineamientos?\b/i, nivel: "macro" },
-  { re: /\bprograma\b|\bcarrera\b|\bplan de estudios\b|\bmeso\b/i, nivel: "meso" },
-  { re: /\basignatura\b|\bmateria\b|\bcurso\b|\bsyllabus\b|\bmicro\b/i, nivel: "micro" }
+  { re: /\bmarco\b|\bmacro(?:curr[ií]culo)?\b|\bmodelo educativo\b|\blineamientos?\b/i, nivel: "macro" },
+  { re: /\bprograma\b|\bcarrera\b|\bplan de estudios\b|\bmeso(?:curr[ií]culo)?\b/i, nivel: "meso" },
+  { re: /\basignatura\b|\bmateria\b|\bcurso\b|\bsyllabus\b|\bmicro(?:curr[ií]culo)?\b/i, nivel: "micro" }
 ];
+
+export function nivelPedidoEnTexto(texto: string): "macro" | "meso" | "micro" | null {
+  for (const { re, nivel } of NOMBRE_NIVEL) {
+    if (re.test(texto)) return nivel;
+  }
+  return null;
+}
 
 export function mencionaOtroNivel(
   texto: string,
   actual: "macro" | "meso" | "micro"
 ): "macro" | "meso" | "micro" | null {
   if (!VERBO_CAMBIO.test(texto)) return null;
-  for (const { re, nivel } of NOMBRE_NIVEL) {
-    if (nivel !== actual && re.test(texto)) return nivel;
-  }
-  return null;
+  const nivel = nivelPedidoEnTexto(texto);
+  return nivel && nivel !== actual ? nivel : null;
 }
 
-const PIDE_NUEVO = /(otro|nuevo|nueva|empez|crear|empecemos|arrancar)\b.{0,40}\b(documento|marco|programa|asignatura|micro|meso|macro|ficha|borrador)\b/i;
+const SUSTANTIVO_DOC = "(?:documento|doc|marco|programa|carrera|asignatura|materia|curso|micro(?:curr[ií]culo)?|meso(?:curr[ií]culo)?|macro(?:curr[ií]culo)?|ficha|borrador)";
+const PIDE_NUEVO = new RegExp(
+  `(?:(?:otro|otra|nuevo|nueva|empez|crear|crea|empecemos|arrancar|hacer)\\w*\\b.{0,40}\\b${SUSTANTIVO_DOC}\\b|\\b${SUSTANTIVO_DOC}\\b.{0,20}\\b(?:nuevo|nueva|otro|otra|desde cero)\\b)`,
+  "i"
+);
 
 /**
  * ¿Pide empezar otro documento (del nivel que sea)? Se usa junto al

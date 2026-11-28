@@ -385,9 +385,13 @@ prueba("agregarFuentesProyecto incorpora sin duplicar ni pisar", () => {
   assert(agregarFuentesProyecto([base], [{ id: "", titulo: "" } as never]).length === 1, "basura no entra");
 });
 
-prueba("normalizarFuente conserva la url como referencia sin verificar", () => {
+prueba("normalizarFuente conserva la url como referencia sin verificar y filtra esquemas activos", () => {
   const [f] = normalizarFuentes([{ titulo: "Plan 2020-2025", url: "https://ejemplo.edu/plan.pdf" }]);
   assert(f.url === "https://ejemplo.edu/plan.pdf", "la url viaja como ubicación");
+  const [fTexto] = normalizarFuentes([{ titulo: "Acuerdo", url: "Acuerdo 012 de Rectoría" }]);
+  assert(fTexto.url === "Acuerdo 012 de Rectoría", "referencia física sin esquema se conserva");
+  const [fJs] = normalizarFuentes([{ titulo: "X", url: "javascript:alert(1)" }]);
+  assert(fJs.url === undefined, "esquema javascript: se descarta");
 });
 
 prueba("el turno macro lleva las fuentes conocidas como contexto", () => {

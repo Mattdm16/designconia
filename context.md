@@ -2,7 +2,7 @@
 
 **Actualizado:** 25 de noviembre de 2026. Este documento refleja el estado comprobado de la rama de primera entrega `feature/entrega-plantillas-fijas`, partida desde `feature/curricular-project-foundation`. Si contradice una implementación posterior, manda el código y actualiza este handoff.
 
-> **Resumen ejecutivo:** la base V3 tiene los tres niveles con trazabilidad de extremo a extremo, chat-first sin selectores, citas, PDFs como fuentes (tope 3 años), carga horaria verificable y exportaciones incluido el expediente. Encima está el **piloto unipersonal**: clave IA propia por sesión, respaldo/restauración JSON, catálogo con duplicado y finalizado, nube Supabase opcional (una fila por docente) y el **documento final de primera entrega**: una plantilla institucional fija por nivel (Carta vertical, numerada) con vista previa fiel y PDF, personalizable solo con logo y membrete en lugares fijos (el estudio editable con IA vive en `feature/curricular-project-foundation`). La recolección se reordenó en **dos espacios** (trabajo: chat + ficha; proyecto: gestión) con **ficha compacta** (índice de secciones + acordeón exclusivo). Todo está **subido a GitHub**. Pendiente: inspección visual en navegador (incluido Meso profundo y el estudio), desplegar a Vercel con acceso protegido y, si hace falta multi-navegador, activar el proyecto Supabase.
+> **Resumen ejecutivo:** la base V3 tiene los tres niveles con trazabilidad de extremo a extremo, chat-first sin selectores, citas, PDFs como fuentes (tope 3 años), carga horaria verificable y exportaciones incluido el expediente. Encima está el **piloto unipersonal**: clave IA propia por sesión, respaldo/restauración JSON, catálogo con duplicado y finalizado, nube Supabase opcional (una fila por docente) y el **documento final de primera entrega**: una maqueta académica genérica por nivel, Carta apaisada, con tablas formales, cabecera repetida, folio de página, logo en todas las páginas y membrete solo en la primera. Se basa visualmente en la referencia del usuario, sin copiar identidad ni contenido UNACH ni afirmar cumplimiento oficial; el estudio editable con IA vive en `feature/curricular-project-foundation`. La recolección se reordenó en **dos espacios** (trabajo: chat + ficha; proyecto: gestión) con **ficha compacta** (índice de secciones + acordeón exclusivo). La rama `feature/entrega-plantillas-fijas` está publicada; la adaptación formal al PDF de referencia está en el árbol local y aún no se ha subido. Pendiente: revisar con los logos/membretes reales del usuario, confirmar campos institucionales no recogidos y, más adelante, desplegar a Vercel con acceso protegido y activar Supabase solo si hace falta multi-navegador.
 
 ## 1. Producto y requisitos acordados
 
@@ -47,7 +47,7 @@
 | Respaldo del proyecto | **Implementado**: botones Respaldo/Restaurar; JSON validado con el mismo guard V3 (archivo corrupto o ajeno se rechaza sin tocar nada); restaurar pide confirmación. | Sin inspección visual en navegador. |
 | Nube opcional (Supabase) | **Implementado el código completo**: sesión por enlace mágico, subir/bajar proyecto (una fila por docente, RLS por propietario), migración SQL y guía en [docs/NUBE.md](docs/NUBE.md). | **Sin proyecto Supabase creado todavía**: requiere cuenta del usuario, ejecutar la migración y 2 variables de entorno. Sin env, todo sigue local. |
 | Espacios trabajo/proyecto + ficha compacta | **Implementado**: estado `trabajo ↔ proyecto` en `page.tsx`; el encabezado queda en 5 controles y la gestión (documento en trabajo, expediente, catálogo, respaldo, nube, clave, apariencia, empezar de cero) vive en `components/Proyecto.tsx`. Índice de secciones con estado + acordeón exclusivo en las 3 fichas (acordeones controlados). Abrir/duplicar devuelve al trabajo; el punto de salud es botón solo si la clave falla. | Sin inspección visual en navegador. |
-| Documento final (primera entrega) | **Implementado**: botón «Ver documento final» abre la vista con la plantilla institucional fija del nivel (Carta vertical, 25 mm, numerada; `lib/documentoFinal.ts` + `components/DocumentoFinal.tsx`). Sin galería, sin IA de diseño, sin edición: la estructura es fija e incluye la secuencia didáctica del Micro (`micro.secuencia`). Solo logo (encabezado) y membrete (portada) con validación PNG/JPG/WebP/SVG hasta 1 MB (3 MB total); la marca se guarda en el proyecto. Los diseños editables antiguos se siguen aceptando al leer (compatibilidad), pero esta rama no crea ni edita `disenos`. | Probar logo/membrete reales y comparar PDF vs vista previa fina. |
+| Documento final (primera entrega) | **Implementado**: botón «Ver documento final» abre la maqueta académica formal genérica por nivel. Carta apaisada, márgenes de 25 mm, cabecera repetida, tablas con bandas grises y rejilla fina, pie «Página N de M»; vista y PDF usan la misma paginación (`lib/documentoFormal.ts`, `lib/maquetadorDocumentoFormal.ts`, `lib/exportarDocumentoFormalPdf.ts`). La micro incluye horas, prerrequisitos, objetivos separados, secuencia, evaluación, RA y bibliografía diferenciada. Logo en el encabezado repetido y membrete solo en primera página; auto-guardado del kit. No copia identidad ni contenido UNACH, ni afirma cumplimiento oficial sin manual de institución. | Probar logo/membrete reales y los tres niveles en PDF; el archivo de referencia se usa solo como gramática visual. |
 | Revisión visual | **Verificado con capturas automatizadas** (Chrome headless + semilla Micro V3): espacios trabajo/proyecto, índice + acordeón exclusivo, hub completo y 375/1280 en claro + 1280 en oscuro. | **Falta**: Meso profundo con datos reales, estudio de diseño con logo/arrastre, clave/borrador reales y catálogo con varios documentos. |
 
 ### Próximo orden recomendado
@@ -131,8 +131,8 @@ components/
   Catalogo.tsx                   catálogo: buscar/abrir/duplicar/finalizar
   ClaveIA.tsx                    panel BYOK (guardar/probar/olvidar)
   Nube.tsx                       panel Supabase (enlace mágico, subir/bajar)
-  DocumentoFinal.tsx             entrega 1: plantilla fija por nivel, marca en lugares
-                                 fijos (logo/membrete) y vista previa fiel de solo lectura
+  DocumentoFinal.tsx             entrega 1: vista formal de solo lectura, tablas Carta
+                                 apaisada y marca fija (logo repetido/membrete portada) ; PDF fiel al layout compartido
   ficha/Indice.tsx               índice de secciones con estado (compartido, genérico)
   ficha/Microcurriculo.tsx       editor de la asignatura existente (índice + exclusiva)
   ficha/Marco.tsx                editor del marco institucional (índice + exclusiva)
@@ -144,9 +144,13 @@ lib/
   schema.ts                      contrato Micro + carga horaria/trabajos independientes (106 pruebas)
   proyecto.ts                    agregado V3 (con brandKits/disenos), guardas y migración
   diseno.ts                      plantillas, kit de marca, bloques, refs + `micro.secuencia` (13 pruebas)
-  documentoFinal.ts              entrega 1: plantilla fija por nivel, bloques fijos y
-                                 marcas en lugares fijos (6 pruebas)
-  exportarDisenoPdf.ts           PDF vectorial fiel al diseño (10 pruebas) + bloqueId/zona
+  documentoFinal.ts              fachada de plantilla formal; `documentoFormal.ts` construye
+                                 tablas con todos los datos (incluida secuencia y citas)
+  maquetadorDocumentoFormal.ts   Carta apaisada, tablas, encabezado/logo repetido, membrete
+                                 solo portada, folio; mismo layout para preview y PDF
+  exportarDocumentoFormalPdf.ts  emisor PDF vectorial para la maqueta formal
+  exportarDisenoPdf.ts           motor legado conservado para leer pruebas/diseños anteriores (11 pruebas) + bloqueId/zona
+  documentoFinal.test.ts         7 pruebas del formato formal
   catalogo.ts                    reutilización: buscar/duplicar/finalizar (5 pruebas)
   clave.ts                       BYOK: sesión + resolución de clave (3 pruebas)
   respaldo.ts                    respaldo JSON validado (4 pruebas)
@@ -164,15 +168,16 @@ docs/NUBE.md                     guía para activar la nube con cuenta propia
 
 ## 5. Verificación comprobada
 
-Último checkpoint: rama `feature/entrega-plantillas-fijas` (partida de `ff64e62`), **publicada en GitHub** (`Mattdm16/designconia`) con el árbol limpio.
+Último checkpoint remoto: commit `bd90b50` en `feature/entrega-plantillas-fijas` (`Mattdm16/designconia`). La adaptación formal a la referencia está implementada localmente, sin commit/push todavía.
 
 ```text
-npm test              → 331 pruebas (106 + 14 + 38 + 11 + 31 + 11 + 24 + 17 + 11 + 5 + 3 + 2 + 8 + 5 + 5 + 3 + 4 + 3 + 13 + 11 + 6)
+npm test              → 332 pruebas (106 + 14 + 38 + 11 + 31 + 11 + 24 + 17 + 11 + 5 + 3 + 2 + 8 + 5 + 5 + 3 + 4 + 3 + 13 + 11 + 7)
 npx tsc --noEmit      → limpio
-dev smoke             → GET / 200 con el servidor de desarrollo (compila la rama sin errores)
-API real Macro/Meso   → turnos conversacionales probados por HTTP; cierre SSE stop/[DONE]
+browser smoke         → GET / 200; vista previa y PDF verificados en Chrome para Macro/Meso/Micro con datos y marca sintéticos
+PDF                    → Carta apaisada 792×612 pt; 2 páginas Macro, 1 Meso, 6 Micro en el ejemplo
+impeccable detect      → [] en `components/DocumentoFinal.tsx` (tipografía formal añadida a DESIGN.md)
 ```
-Sin `npm run build` en este checkpoint: el servidor de desarrollo queda corriendo de forma continua en esta máquina y no se compila producción contra el mismo `.next`.
+Sin `npm run build` en este checkpoint: el servidor de desarrollo pedido por el usuario sigue activo y no se compila producción contra el mismo `.next`.
 
 No hay pruebas automatizadas de UI/API de extremo a extremo. Los smoke tests de API fueron breves; no sustituyen probar una conversación completa en navegador.
 
@@ -238,7 +243,7 @@ npm run build
 17. Reordenación de la recolección en dos espacios: `page.tsx` conmuta `trabajo ↔ proyecto`; `components/Proyecto.tsx` reúne documento en trabajo, expediente, catálogo, respaldo/restaurar, nube, asistente/clave, apariencia y «Empezar de cero» (la destructiva «Conversación nueva» sale de los encabezados); `components/BotonTema.tsx` extraído para compartir; `ficha/Indice.tsx` genérico con estado por sección; acordeones controlados (`Seccion`/`SeccionMarco`/`SeccionMeso` reciben `abierta`/`onAlternar`) con apertura exclusiva y scroll a la sección elegida; las fichas preservan la elección del docente hasta que la IA cambia de foco. tsc + 324 pruebas + build verdes; detector con 1 advisory corregido; smoke dev GET 200.
 18. Propuestas de diseño con IA + edición manual simplificada: `lib/propuestaDiseno.ts` (8 ops solo de apariencia/organización, parseo con reparación de JSON cortado, `aplicarPropuesta` pura con aplicados/rechazados y resumen legible; 11 pruebas), `lib/promptDiseno.ts` (system prompt con reglas duras, sin ciclos), `app/api/diseno/route.ts` (ruta separada del chat curricular, no-streaming, BYOK por cabecera, valida y nunca aplica: el cliente aplica). `Diseno.tsx`: entrada en dos caminos (proponer con IA o editar a mano), panel de propuesta con revisión Aplicar/Regenerar/Descartar, columna derecha reagrupada (Ajustes rápidos + Bloque + Avanzado con Documento y Marca). Verificado de extremo a extremo con clave real (ruta 200 + aplicar 0 rechazos) y ciclo completo en navegador headless (generar → revisar → descartar). tsc + 335 pruebas + build verdes; detector sin hallazgos nuevos.
 19. Galería de plantillas con zonas y selección sincronizada: botón «Elegir plantilla» cuando la ficha está completa (no bloquea; entrar sigue siendo voluntario); pantalla de elección con galería de 4 plantillas (miniatura = esquema del papel con Portada/Encabezado/Cuerpo/Pie), crear con IA y continuar diseño guardado. «Esto entendí» en la revisión. Overlay «Ver zonas del papel» con leyenda (1px + tinta, fuera del PDF). Selección de ida y vuelta estructura ↔ vista previa con resaltado, etiqueta de zona y scroll. `bloqueId`/`zona` propagados por `bloquesAElementos → paginar → PaginaPaginada` (1 prueba nueva). Detector: 3 hallazgos nuevos corregidos (solo queda el 9px preexistente); capturas de galería y zonas verificadas.
-20. Partición en dos ramas + documento final de primera entrega (esta rama): `feature/entrega-plantillas-fijas` parte de `ff64e62` y conserva el recolector intacto. Botón «Ver documento final» → `components/DocumentoFinal.tsx` con plantilla institucional fija por nivel (`lib/documentoFinal.ts`: Carta vertical, 25 mm, numerada; incluye `micro.secuencia`); sin galería, sin IA de diseño, sin edición. Solo logo (encabezado) y membrete (portada), con validación y guardado del kit en el proyecto; los `disenos` heredados se siguen aceptando al leer pero no se crean ni editan. Eliminados en esta rama: `components/Diseno.tsx`, `app/api/diseno/route.ts`, `lib/promptDiseno.ts`, `lib/propuestaDiseno.ts` (+ prueba) y su entrada en `npm test` (entra `lib/documentoFinal.test.ts`).
+20. Partición en dos ramas + entrega formal basada en referencia (esta rama): `feature/entrega-plantillas-fijas` parte de `ff64e62` y conserva el recolector intacto. La persona abre «Ver documento final» y obtiene un formato académico genérico (no oficial): Carta apaisada, márgenes de 25 mm, encabezado/logo repetido, membrete en la primera página, tablas con bandas grises, rejilla fina y folio «Página N de M». No se copia la identidad ni el contenido UNACH del PDF de referencia. `lib/documentoFormal.ts` construye tablas por nivel con los datos canónicos completos; `lib/maquetadorDocumentoFormal.ts` genera un layout común y repetible; `lib/exportarDocumentoFormalPdf.ts` emite el PDF vectorial que coincide con la vista; `components/DocumentoFinal.tsx` mantiene la personalización limitada a logo/membrete con auto-guardado. Los `disenos` heredados siguen validándose al leer, pero esta rama no los crea ni edita. Se conservan los cambios anteriores que eliminaron el estudio editable/IA. 7 pruebas nuevas del formato formal.
 
 > Si cualquier sección histórica de este archivo o [PRODUCT.md](PRODUCT.md) aún describe un producto solo Micro, esta sección y el código reciente describen el estado actual; actualiza las discrepancias cuando corresponda.
 

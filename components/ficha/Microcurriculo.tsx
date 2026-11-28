@@ -73,7 +73,7 @@ export function MicrocurriculoFicha({
   function elegirSeccion(id: SeccionId) {
     setAbierta(id);
     requestAnimationFrame(() => {
-      document.getElementById(`seccion-${id}`)?.scrollIntoView({ behavior: "smooth", block: "start" });
+      document.getElementById(`seccion-${id}`)?.scrollIntoView({ behavior: "smooth", block: "nearest" });
     });
   }
   const total = totalPorcentaje(micro.evaluacion.cortes);

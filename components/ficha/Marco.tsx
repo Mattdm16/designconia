@@ -279,7 +279,7 @@ export function MarcoFicha({
   function elegirSeccion(id: SeccionMacro) {
     setAbierta(id);
     requestAnimationFrame(() => {
-      document.getElementById(`seccion-marco-${id}`)?.scrollIntoView({ behavior: "smooth", block: "start" });
+      document.getElementById(`seccion-marco-${id}`)?.scrollIntoView({ behavior: "smooth", block: "nearest" });
     });
   }
 

@@ -12,9 +12,11 @@ export const dynamic = "force-dynamic";
  * que no exponga nada por defecto aunque la app se despliegue.
  */
 export async function GET() {
-  const activo = process.env.DESIGNCONIA_DIAGNOSTICO === "1";
+  const activo =
+    process.env.NODE_ENV !== "production" && process.env.DESIGNCONIA_DIAGNOSTICO === "1";
+  const headers = { "Cache-Control": "no-store" } as const;
   if (!activo) {
-    return NextResponse.json({ activo: false, total: 0, trazas: [] });
+    return NextResponse.json({ activo: false, total: 0, trazas: [] }, { headers });
   }
-  return NextResponse.json({ activo: true, total: totalTrazas(), trazas: ultimasTrazas() });
+  return NextResponse.json({ activo: true, total: totalTrazas(), trazas: ultimasTrazas() }, { headers });
 }

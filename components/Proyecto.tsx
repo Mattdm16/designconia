@@ -138,7 +138,7 @@ export function ProyectoHub({
               title="Descargar como PDF de texto plano"
               className="inline-flex items-center gap-1.5 rounded-full border border-black/10 bg-white px-3 py-1.5 text-xs font-medium hover:border-black/25"
             >
-              <Icono nombre="descargar" className="h-3.5 w-3.5" /> Exportar PDF
+              <Icono nombre="descargar" className="h-3.5 w-3.5" /> PDF de texto plano
             </button>
           </div>
         </section>

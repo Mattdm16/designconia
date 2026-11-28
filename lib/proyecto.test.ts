@@ -489,6 +489,72 @@ prueba("rechaza datos corruptos y versiones desconocidas sin mutar la entrada", 
   assert(migrarEstadoV2(corruptoV3) === null, "un estado V3 corrupto da null");
 });
 
+prueba("valida identidadInstitucional y configuracionesFormales en estado V3", () => {
+  const migrated = migrarEstadoV2(crearV2(crearMicro()));
+  assert(migrated !== null, "la migración base debe funcionar");
+  migrated.proyecto.identidadInstitucional = {
+    institucion: "Universidad de Prueba",
+    facultad: "Facultad de Ingeniería",
+    departamento: "Sistemas",
+    leyendaPieDefault: "Uso académico"
+  };
+  const config = {
+    id: "formal:micro:asignatura-1",
+    nivel: "micro" as const,
+    documentoId: "asignatura-1",
+    secciones: {
+      logoPrincipal: true,
+      logoSecundario: false,
+      membretePortada: true,
+      codigoFormato: true,
+      controlVersiones: true,
+      estadoDocumento: true,
+      historialCambios: false,
+      datoNormativo: true,
+      cuadroFirmas: true,
+      paginacionPie: true,
+      referenciaPie: true,
+      leyendaPie: true
+    },
+    codigoFormato: "FOR-ACA-01",
+    versionDocumento: "v1.0",
+    estadoDocumento: "borrador" as const,
+    fechaElaboracion: "2026-11-26",
+    fechaActualizacion: "",
+    periodoVigencia: "2026-2030",
+    ubicacionHistorial: "final" as const,
+    historialCambios: [],
+    datoNormativoEtiqueta: "Fecha de socialización",
+    datoNormativoValor: "",
+    firmantes: [{ id: "f1", rol: "Elaboró", nombre: "Docente", cargo: "Titular" }],
+    referenciaPie: "ISW-101",
+    leyendaPie: "Uso académico"
+  };
+  migrated.proyecto.configuracionesFormales = [config];
+  assert(esEstadoGuardadoV3(migrated), "debe aceptar estado V3 con identidad y configuración formal válidas");
+
+  const invalidoEstado = JSON.parse(JSON.stringify(migrated));
+  invalidoEstado.proyecto.configuracionesFormales[0].estadoDocumento = "invalido";
+  assert(!esEstadoGuardadoV3(invalidoEstado), "debe rechazar estadoDocumento fuera del catálogo");
+
+  const tamanoValido = JSON.parse(JSON.stringify(migrated));
+  tamanoValido.proyecto.identidadInstitucional.tamanoLogo = "destacado";
+  assert(esEstadoGuardadoV3(tamanoValido), "debe aceptar tamanoLogo dentro del catálogo");
+
+  const tamanoInvalido = JSON.parse(JSON.stringify(migrated));
+  tamanoInvalido.proyecto.identidadInstitucional.tamanoLogo = "gigante";
+  assert(!esEstadoGuardadoV3(tamanoInvalido), "debe rechazar tamanoLogo fuera del catálogo");
+
+  const demasiadosFirmantes = JSON.parse(JSON.stringify(migrated));
+  demasiadosFirmantes.proyecto.configuracionesFormales[0].firmantes = Array.from({ length: 7 }, (_, i) => ({
+    id: `f-${i}`,
+    rol: "Firmó",
+    nombre: `Persona ${i}`,
+    cargo: "Cargo"
+  }));
+  assert(!esEstadoGuardadoV3(demasiadosFirmantes), "debe rechazar más de 6 firmantes");
+});
+
 let fallos = 0;
 for (const caso of casos) {
   try {

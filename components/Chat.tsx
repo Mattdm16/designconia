@@ -53,6 +53,10 @@ type Props = {
   onConfirmarAnio?: (id: string, anio: number) => void;
   /** Menú del botón «+»: adjuntar PDF, nuevo documento y documentos del proyecto. */
   menu?: MenuCompositor | null;
+  /** Confirmación explícita cuando el docente pide otro documento por chat. */
+  confirmacionNuevoDoc?: { texto: string; nivelLabel: string | null } | null;
+  onConfirmarNuevoDoc?: () => void;
+  onCancelarNuevoDoc?: () => void;
 };
 
 /** Mensaje de la IA con el texto conversacional que va llegando en streaming. */
@@ -94,7 +98,10 @@ export function Chat({
   adjuntos = [],
   onQuitarAdjunto,
   onConfirmarAnio,
-  menu = null
+  menu = null,
+  confirmacionNuevoDoc = null,
+  onConfirmarNuevoDoc,
+  onCancelarNuevoDoc
 }: Props) {
   const [texto, setTexto] = useState("");
   const areaRef = useRef<HTMLTextAreaElement>(null);
@@ -108,7 +115,7 @@ export function Chat({
   const ancho = variante === "limpio" ? "mx-auto w-full max-w-[640px]" : "";
 
   useEffect(() => {
-    if (!enviando) areaRef.current?.focus();
+    if (!enviando) areaRef.current?.focus({ preventScroll: true });
   }, [enviando]);
 
   function enviar(t: string) {
@@ -124,7 +131,7 @@ export function Chat({
     <div className={`flex min-h-0 flex-1 flex-col ${variante === "limpio" ? "px-4 sm:px-6" : ""}`}>
       <div
         ref={scrollRef}
-        className="min-h-0 flex-1 overflow-y-auto"
+        className="min-h-0 flex-1 overflow-y-auto overscroll-contain"
         aria-live="polite"
         aria-busy={enviando}
       >
@@ -184,7 +191,39 @@ export function Chat({
         </div>
       </div>
 
-      <div className={`${ancho} pb-3 pt-1`}>
+      <div className={`${ancho} shrink-0 pb-3 pt-1`}>
+        {confirmacionNuevoDoc && (
+          <div
+            role="alertdialog"
+            aria-label="Confirmar creación de nuevo documento"
+            className="mb-2 rounded-2xl border border-[#B25D3E]/30 bg-white px-3.5 py-2.5 shadow-tarjeta"
+          >
+            <p className="text-[12.5px] font-semibold">
+              ¿Crear un nuevo documento{confirmacionNuevoDoc.nivelLabel ? ` (${confirmacionNuevoDoc.nivelLabel})` : ""}?
+            </p>
+            <p className="mt-0.5 text-[11.5px] leading-relaxed text-black/65">
+              El documento actual queda guardado en el proyecto y el nuevo chat empezará con tu petición:{" "}
+              <span className="font-medium text-black">“{confirmacionNuevoDoc.texto}”</span>
+            </p>
+            <div className="mt-2 flex flex-wrap gap-1.5">
+              <button
+                type="button"
+                onClick={onConfirmarNuevoDoc}
+                className="inline-flex items-center gap-1 rounded-full bg-sow px-3 py-1 text-[11.5px] font-medium text-papel hover:bg-black"
+              >
+                Sí, crear nuevo documento
+              </button>
+              <button
+                type="button"
+                onClick={onCancelarNuevoDoc}
+                className="inline-flex items-center gap-1 rounded-full border border-black/15 bg-white px-3 py-1 text-[11.5px] font-medium text-black/70 hover:border-black/30"
+              >
+                Seguir aquí
+              </button>
+            </div>
+          </div>
+        )}
+
         {deshabilitado && motivoDeshabilitado && (
           <p className="mb-2 flex items-start gap-2 rounded-xl bg-sprout/50 px-3 py-2 text-[12px] leading-relaxed text-black/70">
             <Icono nombre="alerta" className="mt-0.5 h-3.5 w-3.5 shrink-0" />

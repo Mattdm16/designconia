@@ -34,6 +34,11 @@ typography:
     fontSize: "0.8125rem"
     fontWeight: 400
     lineHeight: 1.5
+  documento-formal:
+    fontFamily: "Arial, Helvetica, sans-serif"
+    fontSize: "9.2pt"
+    fontWeight: 400
+    lineHeight: 1.2
   label:
     fontFamily: "system-ui, -apple-system, 'Segoe UI', sans-serif"
     fontSize: "0.75rem"
@@ -179,7 +184,7 @@ El chat es plegable: ocultarlo devuelve el ancho completo a la ficha y deja «Mo
 
 ### Espacio Proyecto
 
-Una columna de lectura de **720px** con secciones rotuladas que reutilizan los componentes existentes: Documento en trabajo (copiar Markdown + Exportar PDF), Expediente conjunto, Catálogo (buscar, abrir, duplicar, finalizar), Respaldo (descargar + restaurar), Nube, Asistente (estado + clave propia) y **Empezar de cero** (la destructiva «Conversación nueva», con su confirmación). Abrir o duplicar un documento devuelve al espacio trabajo. El punto de salud del encabezado es botón solo cuando hay algo que arreglar: lleva a Proyecto › Asistente.
+Una columna de lectura de **720px** con secciones rotuladas que reutilizan los componentes existentes: Documento en trabajo (copiar Markdown + PDF de texto plano), Expediente conjunto, Catálogo (buscar, abrir, duplicar, finalizar), Respaldo (descargar + restaurar), Nube, Asistente (estado + clave propia) y **Empezar de cero** (la destructiva «Conversación nueva», con su confirmación). Abrir o duplicar un documento devuelve al espacio trabajo. El punto de salud del encabezado es botón solo cuando hay algo que arreglar: lleva a Proyecto › Asistente.
 
 ### La ficha del microcurrículo
 
@@ -244,7 +249,7 @@ Franja de identificación con la asignatura en serif, folio mono y la línea pro
 Misma sala, mismo documento-acordeón: franja de identificación en serif, marcas de progreso y secciones plegables con resumen de una línea. Cada afirmación (principio, orientación, perfil, resultado) lleva su insignia de estado, sus selectores de origen/estado y su bloque de respaldo en fuentes con citas (fuente + localizador/página/sección). Sin fuentes registradas no se puede citar: la UI lo dice en vez de inventar.
 
 ### Documento final (Entrega 1)
-El botón dice **«Ver documento final»**; entrar siempre es voluntaria y se puede volver a la ficha a corregir datos. No hay galería ni edición: cada nivel tiene **una plantilla institucional fija** (Carta vertical, 25 mm, numerada) —marco, programa y asignatura con su propia estructura— y la vista muestra el archivo tal como saldrá en el PDF, con la misma paginación. Si faltan datos, la vista avisa qué completar en vez de inventarlos. Lo único personalizable es la **marca en lugares fijos**: el membrete abre la portada y el logo vive en el encabezado (PNG/JPG/WebP/SVG hasta 1 MB, 3 MB en total). El contenido curricular nunca se toca desde aquí: no hay operación que cambie textos, referencias ni bloques. El estudio editable con IA vive en la rama `feature/curricular-project-foundation`.
+El botón dice **«Ver documento final»**; se puede volver a la ficha para corregir datos. No hay galería ni editor. Cada nivel tiene una maqueta académica genérica fija basada en la referencia aportada: **Carta apaisada**, márgenes de 25 mm, tipografía sans, bandas de sección gris claro, celdas con rejilla negra fina, encabezado repetido y pie «Página N de M». Marco, Programa y Asignatura conservan estructuras de contenido propias, con todos los campos disponibles, estados, citas y trazabilidad; los faltantes se declaran `[por definir]`. No se copia el nombre ni los escudos de la UNACH, y la maqueta no afirma cumplimiento oficial de otra institución. La identidad personalizable queda limitada a la marca: logo PNG/JPG/WebP/SVG en el encabezado repetido y membrete solo en la primera página (hasta 1 MB por activo, 3 MB por kit). Vista previa y PDF comparten el mismo layout y los mismos saltos de página. El estudio editable con IA vive en `feature/curricular-project-foundation`.
 
 ### Trazabilidad y expediente
 La ficha Meso cierra con la sección **Trazabilidad**: matrices principio→resultado y resultado→RA con chips que se prenden y apagan, más el conteo de resultados sin sostén. En el Micro, cada RA muestra a qué resultado responde («↳ Responde a: …») y cada actividad, los RA que mide. El espacio Proyecto exporta por nivel y el **expediente conjunto** (todo el proyecto con su trazabilidad) en Markdown para pegar y PDF de texto plano.

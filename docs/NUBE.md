@@ -42,7 +42,6 @@ panel: el docente entra con su correo (enlace mágico, sin contraseña) y puede
 
 ## 4. Autenticación
 
-Solo se usa inicio por enlace mágico al correo; no hay registro abierto ni
-roles. Para restringir a una persona concreta, crea su cuenta tú mismo
-invitándola desde **Authentication → Users → Invite user**: nadie más podrá
+Solo se usa inicio por enlace mágico al correo (`shouldCreateUser: false` en el cliente); no hay registro abierto ni
+roles. En Supabase Auth, desactiva **Allow new users to sign up** y registra la URL exacta del despliegue en **Redirect URLs**. Para dar acceso al docente, invítalo desde **Authentication → Users → Invite user**: nadie más podrá
 entrar aunque adivine la URL.

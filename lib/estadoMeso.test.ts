@@ -376,6 +376,24 @@ caso("desvincular deja la asignatura independiente y conserva el resto", () => {
   assert(desvincularAsignatura(vinculado, "no-existe") === null, "id inexistente da null");
 });
 
+caso("un programa recién creado con id vacío recibe id en seleccion.documentoId y permite vincular", () => {
+  let estado = crearEstadoGuardadoV3Vacio("proyecto-nuevo-meso");
+  estado = aplicarVistaMicroV3(
+    estado,
+    { microcurriculo: crearVacia(), mensajes: [], sugerencias: [], intencion: "entender", seccionActiva: null, crudo: "" },
+    "proyecto-nuevo-meso"
+  );
+  const microId = estado.seleccion.documentoId as string;
+  estado = { ...estado, seleccion: { modulo: "meso", documentoId: null } };
+  const progSinId = { ...crearPrograma("Licenciatura en Administración"), id: "" };
+  estado = aplicarVistaMesoV3(estado, crearVista(progSinId), "proyecto-nuevo-meso");
+  const progId = estado.seleccion.documentoId;
+  assert(Boolean(progId), "aplicarVistaMesoV3 asigna un id real en seleccion.documentoId");
+  const vinculado = vincularAsignaturaAPrograma(estado, progId as string, microId);
+  assert(vinculado !== null, "debe vincular usando seleccion.documentoId incluso si la vista nació con id vacío");
+  assert(esEstadoGuardadoV3(vinculado), "mantiene V3 válido");
+});
+
 if (fallos > 0) {
   console.error(`\n${fallos}/${total} prueba(s) fallaron.`);
   process.exitCode = 1;

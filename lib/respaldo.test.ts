@@ -4,7 +4,7 @@
  */
 
 import { esEstadoGuardadoV3, type EstadoGuardadoV3 } from "./proyecto.ts";
-import { nombreRespaldo, parsearRespaldo, serializarRespaldo } from "./respaldo.ts";
+import { MAX_RESPALDO_BYTES, nombreRespaldo, parsearRespaldo, serializarRespaldo } from "./respaldo.ts";
 import { normalizarMicrocurriculo } from "./schema.ts";
 
 type Caso = { nombre: string; fn: () => void };
@@ -92,6 +92,8 @@ prueba("rechaza basura sin tocar nada", () => {
   assert(!mal2.ok, "objeto ajeno se rechaza");
   const mal3 = parsearRespaldo(JSON.stringify({ respaldoDesignConia: 1, guardado: { version: 2 } }));
   assert(!mal3.ok, "versión vieja se rechaza");
+  const grande = parsearRespaldo("x".repeat(MAX_RESPALDO_BYTES + 1));
+  assert(!grande.ok, "respaldo por encima de 15 MB se rechaza");
 });
 
 prueba("nombreRespaldo es estable y con fecha", () => {
