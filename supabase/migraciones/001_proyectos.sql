@@ -20,6 +20,7 @@ alter table public.proyectos
 create or replace function public.actualizar_fecha_proyecto()
 returns trigger
 language plpgsql
+set search_path = ''
 as $$
 begin
   new.actualizado_en = now();
@@ -33,23 +34,34 @@ create trigger trg_proyectos_actualizado_en
   for each row
   execute function public.actualizar_fecha_proyecto();
 
+-- Principio de mínimo privilegio: bloquea acceso anónimo y limita a usuarios autenticados.
+revoke all on table public.proyectos from public, anon;
+grant select, insert, update, delete on table public.proyectos to authenticated;
+
 alter table public.proyectos enable row level security;
+alter table public.proyectos force row level security;
 
 drop policy if exists "El docente lee solo su proyecto" on public.proyectos;
 create policy "El docente lee solo su proyecto"
   on public.proyectos for select
   to authenticated
-  using (auth.uid() = owner_id);
+  using ((select auth.uid()) = owner_id);
 
 drop policy if exists "El docente crea su proyecto" on public.proyectos;
 create policy "El docente crea su proyecto"
   on public.proyectos for insert
   to authenticated
-  with check (auth.uid() = owner_id);
+  with check ((select auth.uid()) = owner_id);
 
 drop policy if exists "El docente actualiza su proyecto" on public.proyectos;
 create policy "El docente actualiza su proyecto"
   on public.proyectos for update
   to authenticated
-  using (auth.uid() = owner_id)
-  with check (auth.uid() = owner_id);
+  using ((select auth.uid()) = owner_id)
+  with check ((select auth.uid()) = owner_id);
+
+drop policy if exists "El docente elimina solo su proyecto" on public.proyectos;
+create policy "El docente elimina solo su proyecto"
+  on public.proyectos for delete
+  to authenticated
+  using ((select auth.uid()) = owner_id);
