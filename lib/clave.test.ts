@@ -6,7 +6,9 @@
 import {
   borrarClaveSesion,
   guardarClaveSesion,
+  guardarConfigIASesion,
   leerClaveSesion,
+  leerConfigIASesion,
   resolverClaveIA
 } from "./clave.ts";
 
@@ -61,6 +63,31 @@ prueba("guardarClaveSesion rechaza saltos de línea o espacios internos", () => 
     lanzo = true;
   }
   assert(lanzo, "caracteres de control rechazados al guardar");
+});
+
+prueba("guardarConfigIASesion conserva proveedor, modelo y URL personalizada", () => {
+  borrarClaveSesion();
+  guardarConfigIASesion({
+    clave: "sk-proj-abc",
+    proveedor: "openai",
+    modelo: "gpt-4o-mini"
+  });
+  const cfg = leerConfigIASesion();
+  assert(cfg !== null && cfg.proveedor === "openai" && cfg.modelo === "gpt-4o-mini", "conserva proveedor y modelo");
+  assert(leerClaveSesion() === "sk-proj-abc", "leerClaveSesion refleja la clave guardada");
+  guardarConfigIASesion({
+    clave: "mi-token",
+    proveedor: "custom",
+    modelo: "qwen2.5:14b",
+    urlBase: "https://ia.miuniversidad.edu/v1"
+  });
+  const custom = leerConfigIASesion();
+  assert(
+    custom !== null && custom.proveedor === "custom" && custom.urlBase === "https://ia.miuniversidad.edu/v1",
+    "conserva URL personalizada para custom"
+  );
+  borrarClaveSesion();
+  assert(leerConfigIASesion() === null, "borrar limpia toda la configuración");
 });
 
 /* ---------------------------------------------------------------- */

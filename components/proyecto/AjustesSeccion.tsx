@@ -4,6 +4,8 @@ import { BotonTema } from "@/components/BotonTema";
 import { ClaveIAPanel } from "@/components/ClaveIA";
 import { Icono } from "@/components/Icono";
 import { NubePanel } from "@/components/Nube";
+import type { EntradaConfigIA } from "@/hooks/useClaveIA";
+import type { ConfigIASesion } from "@/lib/clave";
 
 export function AjustesSeccion({
   temaOscuro,
@@ -19,6 +21,7 @@ export function AjustesSeccion({
   estadoAsistente,
   asistenteFalla,
   hayClave,
+  configIA,
   onGuardarClave,
   onBorrarClave,
   hayAlgoQueBorrar,
@@ -38,7 +41,8 @@ export function AjustesSeccion({
   estadoAsistente: string;
   asistenteFalla: boolean;
   hayClave: boolean;
-  onGuardarClave: (clave: string) => void;
+  configIA?: ConfigIASesion | null;
+  onGuardarClave: (clave: EntradaConfigIA) => boolean | void;
   onBorrarClave: () => void;
   hayAlgoQueBorrar: boolean;
   alcanceBloqueado: boolean;
@@ -109,7 +113,12 @@ export function AjustesSeccion({
           <span className="text-[11px] text-black/50">{estadoAsistente}</span>
         </div>
         <div className="mt-2">
-          <ClaveIAPanel hayClave={hayClave} onGuardar={onGuardarClave} onBorrar={onBorrarClave} />
+          <ClaveIAPanel
+            hayClave={hayClave}
+            configGuardada={configIA}
+            onGuardar={onGuardarClave}
+            onBorrar={onBorrarClave}
+          />
         </div>
       </div>
 

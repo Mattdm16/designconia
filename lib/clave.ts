@@ -10,10 +10,25 @@
  */
 
 import { normalizarClave } from "./errores.ts";
+import {
+  inferirProveedorPorClave,
+  normalizarModeloIA,
+  obtenerProveedorIA,
+  type ProveedorIAId
+} from "./proveedorIA.ts";
 
 export const CLAVE_SESION_CLAVE_IA = "designconia.claveIA";
+export const CLAVE_SESION_CONFIG_IA = "designconia.configIA";
+
+export type ConfigIASesion = {
+  clave: string;
+  proveedor: ProveedorIAId;
+  modelo?: string;
+  urlBase?: string;
+};
 
 let respaldoMemoria: string | null = null;
+let respaldoConfigMemoria: ConfigIASesion | null = null;
 
 function hayAlmacenSesion(): boolean {
   try {
@@ -25,6 +40,8 @@ function hayAlmacenSesion(): boolean {
 
 /** Lee la clave guardada en esta sesión, o null si no hay. */
 export function leerClaveSesion(): string | null {
+  const cfg = leerConfigIASesion();
+  if (cfg?.clave) return cfg.clave;
   if (hayAlmacenSesion()) {
     try {
       const v = window.sessionStorage.getItem(CLAVE_SESION_CLAVE_IA);
@@ -36,27 +53,95 @@ export function leerClaveSesion(): string | null {
   return respaldoMemoria;
 }
 
-/** Guarda la clave solo para esta sesión. Lanza si está vacía o contiene caracteres no válidos. */
-export function guardarClaveSesion(clave: string): void {
-  const limpia = normalizarClave(clave);
+/** Lee la configuración completa de IA guardada en esta sesión (clave + proveedor + modelo + URL). */
+export function leerConfigIASesion(): ConfigIASesion | null {
+  if (hayAlmacenSesion()) {
+    try {
+      const raw = window.sessionStorage.getItem(CLAVE_SESION_CONFIG_IA);
+      if (raw) {
+        const parsed = JSON.parse(raw) as Partial<ConfigIASesion> | null;
+        const clave = parsed && typeof parsed.clave === "string" ? normalizarClave(parsed.clave) : "";
+        if (clave) {
+          const proveedor =
+            obtenerProveedorIA(parsed?.proveedor)?.id ?? inferirProveedorPorClave(clave) ?? "deepseek";
+          const modelo = normalizarModeloIA(parsed?.modelo);
+          const urlBase = typeof parsed?.urlBase === "string" ? parsed.urlBase.trim() : "";
+          return {
+            clave,
+            proveedor,
+            ...(modelo ? { modelo } : {}),
+            ...(urlBase ? { urlBase } : {})
+          };
+        }
+      }
+      const soloClave = window.sessionStorage.getItem(CLAVE_SESION_CLAVE_IA);
+      const limpia = normalizarClave(soloClave ?? undefined);
+      if (limpia) {
+        return {
+          clave: limpia,
+          proveedor: inferirProveedorPorClave(limpia) ?? "deepseek"
+        };
+      }
+      return null;
+    } catch {
+      return respaldoConfigMemoria;
+    }
+  }
+  if (respaldoConfigMemoria) return respaldoConfigMemoria;
+  if (respaldoMemoria) {
+    return {
+      clave: respaldoMemoria,
+      proveedor: inferirProveedorPorClave(respaldoMemoria) ?? "deepseek"
+    };
+  }
+  return null;
+}
+
+/** Guarda proveedor, modelo, URL opcional y clave solo para esta sesión. */
+export function guardarConfigIASesion(config: {
+  clave: string;
+  proveedor?: ProveedorIAId;
+  modelo?: string;
+  urlBase?: string;
+}): ConfigIASesion {
+  const limpia = normalizarClave(config.clave);
   if (!limpia) throw new Error("La clave está vacía o tiene caracteres no válidos.");
+  const proveedor =
+    obtenerProveedorIA(config.proveedor)?.id ?? inferirProveedorPorClave(limpia) ?? "deepseek";
+  const modelo = normalizarModeloIA(config.modelo);
+  const urlBase = typeof config.urlBase === "string" ? config.urlBase.trim() : "";
+  const normalizada: ConfigIASesion = {
+    clave: limpia,
+    proveedor,
+    ...(modelo ? { modelo } : {}),
+    ...(proveedor === "custom" && urlBase ? { urlBase } : {})
+  };
+  respaldoMemoria = limpia;
+  respaldoConfigMemoria = normalizada;
   if (hayAlmacenSesion()) {
     try {
       window.sessionStorage.setItem(CLAVE_SESION_CLAVE_IA, limpia);
+      window.sessionStorage.setItem(CLAVE_SESION_CONFIG_IA, JSON.stringify(normalizada));
     } catch {
-      respaldoMemoria = limpia;
+      /* respaldo en memoria ya actualizado */
     }
-  } else {
-    respaldoMemoria = limpia;
   }
+  return normalizada;
 }
 
-/** Olvida la clave de la sesión (al cerrar sesión o borrarla). */
+/** Guarda la clave solo para esta sesión. Lanza si está vacía o contiene caracteres no válidos. */
+export function guardarClaveSesion(clave: string): void {
+  guardarConfigIASesion({ clave });
+}
+
+/** Olvida la clave y configuración de IA de la sesión (al cerrar sesión o borrarla). */
 export function borrarClaveSesion(): void {
   respaldoMemoria = null;
+  respaldoConfigMemoria = null;
   if (hayAlmacenSesion()) {
     try {
       window.sessionStorage.removeItem(CLAVE_SESION_CLAVE_IA);
+      window.sessionStorage.removeItem(CLAVE_SESION_CONFIG_IA);
     } catch {
       /* sin almacenamiento: basta con limpiar la memoria */
     }

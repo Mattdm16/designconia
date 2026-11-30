@@ -13,7 +13,7 @@ import { marcoVacio, normalizarMarco, seccionMacroCompleta, seccionesMacroComple
 import { SYSTEM_PROMPT_MESO, turnoDocenteMeso, type MarcoDisponible } from "@/lib/promptMeso";
 import { normalizarPrograma, programaVacio, seccionMesoCompleta, seccionesMesoCompletas, validarPrograma } from "@/lib/meso";
 import { textoLegible } from "@/lib/errores";
-import { resolverClaveIA } from "@/lib/clave";
+import { resolverConfiguracionIA } from "@/lib/proveedorIA";
 import { esMismoOrigen, ipCliente, leerJsonAcotado, permitirPorTasa } from "@/lib/seguridadHttp";
 import type { MarcoEducativoInstitucional, ProgramaAcademico } from "@/lib/proyecto";
 import { microcurriculoVacio, normalizarMicrocurriculo, primeraIncompleta, recursosSinUso, resumenCargaHoraria, seccionesCompletas, validarMicrocurriculo, TOLERANCIA_CARGA_MINUTOS, type Microcurriculo } from "@/lib/schema";
@@ -63,53 +63,54 @@ function errorJson(status: number, code: string, mensaje: string) {
   return Response.json({ error: { code, mensaje } }, { status });
 }
 
-/** Traduce el estado HTTP de DeepSeek a algo accionable en español. */
+/** Traduce el estado HTTP del proveedor de IA a algo accionable en español. */
 function mensajeDeEstado(
   status: number,
   detalle: string,
-  clavePropia: boolean
+  clavePropia: boolean,
+  proveedorNombre: string
 ): { code: string; mensaje: string } {
   const esProd = process.env.NODE_ENV === "production";
   const cola = !esProd && detalle ? ` Detalle del proveedor: ${detalle.slice(0, 300)}` : "";
   const dondeRevisar = clavePropia
-    ? "Revisa tu clave en «Clave IA»."
+    ? "Revisa tu clave y modelo en «Clave IA»."
     : esProd
       ? "Contacta con quien administra este despliegue."
-      : "Revisa DEEPSEEK_API_KEY en .env.local.";
+      : "Revisa AI_API_KEY / DEEPSEEK_API_KEY en .env.local.";
   switch (status) {
     case 401:
       return {
         code: "clave_invalida",
-        mensaje: `La API key de DeepSeek fue rechazada (401). ${dondeRevisar}${cola}`
+        mensaje: `La API key de ${proveedorNombre} fue rechazada (401). ${dondeRevisar}${cola}`
       };
     case 402:
       return {
         code: "sin_saldo",
-        mensaje: `La cuenta de DeepSeek no tiene saldo disponible (402). Recarga crédito o cambia de clave.${cola}`
+        mensaje: `La cuenta de ${proveedorNombre} no tiene saldo disponible (402). Recarga crédito o cambia de clave.${cola}`
       };
     case 422:
       return {
         code: "peticion_invalida",
-        mensaje: `DeepSeek rechazó la petición por su contenido (422). Reformula la petición.${cola}`
+        mensaje: `${proveedorNombre} rechazó la petición por su contenido (422). Reformula la petición.${cola}`
       };
     case 429:
       return {
         code: "limite",
-        mensaje: `Se alcanzó el límite de peticiones de DeepSeek (429). Espera unos segundos y reintenta.${cola}`
+        mensaje: `Se alcanzó el límite de peticiones de ${proveedorNombre} (429). Espera unos segundos y reintenta.${cola}`
       };
     case 400:
       return {
         code: "peticion_invalida",
-        mensaje: `DeepSeek rechazó la petición (400).${cola}`
+        mensaje: `${proveedorNombre} rechazó la petición (400). Revisa el modelo o reformula el mensaje.${cola}`
       };
     default:
       if (status >= 500) {
         return {
           code: "proveedor",
-          mensaje: `DeepSeek devolvió un error interno (${status}). Reintenta en un momento.${cola}`
+          mensaje: `${proveedorNombre} devolvió un error interno (${status}). Reintenta en un momento.${cola}`
         };
       }
-      return { code: "proveedor", mensaje: `DeepSeek respondió ${status}.${cola}` };
+      return { code: "proveedor", mensaje: `${proveedorNombre} respondió ${status}.${cola}` };
   }
 }
 
@@ -368,7 +369,72 @@ function bloqueAvanceMeso(p: ProgramaAcademico | null): string {
   return `\n\nESTADO REAL DE AVANCE (verificado por el sistema, no lo contradigas): ${completas}/4 partes completas. ${cierre}`;
 }
 
-/** Extrae el texto de error que devuelve DeepSeek, sin reventar si no es JSON. */
+/**
+ * Adapta los mensajes al contrato estricto de Anthropic: `system` separado,
+ * alternancia user/assistant y primer turno obligatorio de usuario.
+ */
+function prepararMensajesAnthropic(
+  mensajes: { role: "system" | "user" | "assistant"; content: string }[]
+): { system: string; messages: { role: "user" | "assistant"; content: string }[] } {
+  const partesSistema: string[] = [];
+  const conversacion: { role: "user" | "assistant"; content: string }[] = [];
+
+  for (const m of mensajes) {
+    if (m.role === "system") {
+      partesSistema.push(m.content);
+      continue;
+    }
+    const ultimo = conversacion[conversacion.length - 1];
+    if (ultimo && ultimo.role === m.role) {
+      ultimo.content += `\n\n${m.content}`;
+    } else {
+      conversacion.push({ role: m.role, content: m.content });
+    }
+  }
+
+  while (conversacion.length > 0 && conversacion[0].role !== "user") {
+    conversacion.shift();
+  }
+
+  const system =
+    partesSistema.join("\n\n") +
+    "\n\nRECORDATORIO DE SALIDA: Responde ÚNICAMENTE con el objeto JSON válido pedido en el esquema, sin texto ni comentarios fuera del JSON.";
+
+  return { system, messages: conversacion };
+}
+
+function construirCuerpoOpenAI(
+  config: Extract<ReturnType<typeof resolverConfiguracionIA>, { ok: true }>,
+  mensajes: { role: "system" | "user" | "assistant"; content: string }[],
+  opciones: { omitirOpciones?: boolean } = {}
+): Record<string, unknown> {
+  const esOpenAIReasoning =
+    config.proveedorId === "openai" && /^(o[134]|gpt-5)/i.test(config.modelo);
+  const maxTokens =
+    config.proveedorId === "deepseek"
+      ? config.modelo === "deepseek-chat"
+        ? 8192
+        : 32000
+      : 16384;
+
+  const body: Record<string, unknown> = {
+    model: config.modelo,
+    messages: mensajes,
+    stream: true,
+    ...(esOpenAIReasoning ? { max_completion_tokens: maxTokens } : { max_tokens: maxTokens })
+  };
+
+  if (!opciones.omitirOpciones) {
+    body.response_format = { type: "json_object" };
+    if (config.proveedorId === "deepseek") {
+      body.thinking = { type: "disabled" };
+    }
+  }
+
+  return body;
+}
+
+/** Extrae el texto de error que devuelve el proveedor, sin reventar si no es JSON. */
 async function detalleDeError(res: Response): Promise<string> {
   try {
     return textoLegible(await res.text());
@@ -390,20 +456,21 @@ export async function POST(req: NextRequest) {
   }
 
   /**
-   * Clave BYOK del docente (cabecera) o del servidor (.env). La clave nunca
-   * se registra en la traza ni se guarda en ningún lado: solo viaja hacia
-   * el proveedor dentro de esta llamada.
+   * Configuración BYOK del docente (cabeceras) o del servidor (.env). La clave
+   * nunca se registra en la traza ni se guarda: solo viaja al proveedor en
+   * esta llamada.
    */
-  const { clave, esPropia } = resolverClaveIA(
-    req.headers.get("x-clave-ia"),
-    process.env.DEEPSEEK_API_KEY
-  );
-  if (!clave) {
-    const msgSinClave =
-      process.env.NODE_ENV === "production"
-        ? "Falta la clave de DeepSeek. Añade tu clave propia en «Clave IA»."
-        : "Falta la clave de DeepSeek. Añade tu clave en «Clave IA» o configura DEEPSEEK_API_KEY en .env.local y reinicia el servidor de desarrollo.";
-    return errorJson(503, "sin_clave", msgSinClave);
+  const config = resolverConfiguracionIA({
+    claveCabecera: req.headers.get("x-clave-ia"),
+    proveedorCabecera: req.headers.get("x-proveedor-ia"),
+    modeloCabecera: req.headers.get("x-modelo-ia"),
+    urlCabecera: req.headers.get("x-url-ia"),
+    env: process.env,
+    defaultBaseUrl: BASE_URL_POR_DEFECTO,
+    defaultModel: MODELO_POR_DEFECTO
+  });
+  if (!config.ok) {
+    return errorJson(config.status, config.code, config.mensaje);
   }
 
   const leido = await leerJsonAcotado(req, MAX_CUERPO_BYTES);
@@ -467,10 +534,7 @@ export async function POST(req: NextRequest) {
     { role: "user" as const, content: turnoUsuario }
   ];
 
-  const base = (process.env.DEEPSEEK_BASE_URL?.trim() || BASE_URL_POR_DEFECTO).replace(/\/+$/, "");
-  const modelo = process.env.DEEPSEEK_MODEL?.trim() || MODELO_POR_DEFECTO;
-
-  // El cliente puede cancelar: propagamos el abort a DeepSeek.
+  // El cliente puede cancelar: propagamos el abort al proveedor de IA.
   const control = new AbortController();
   let abortadoPorTimeout = false;
   const reloj = setTimeout(() => {
@@ -480,30 +544,48 @@ export async function POST(req: NextRequest) {
   const abortar = () => control.abort();
   req.signal.addEventListener("abort", abortar);
 
+  const esAnthropic = config.protocolo === "anthropic";
+  const urlDestino = esAnthropic
+    ? `${config.baseUrl}/messages`
+    : `${config.baseUrl}/chat/completions`;
+  const cabecerasDestino: Record<string, string> = esAnthropic
+    ? {
+        "Content-Type": "application/json",
+        "x-api-key": config.clave,
+        "anthropic-version": "2023-06-01"
+      }
+    : {
+        "Content-Type": "application/json",
+        Authorization: `Bearer ${config.clave}`
+      };
+
+  const hacerPeticion = (omitirOpcionesOpenAI = false) => {
+    const payload = esAnthropic
+      ? (() => {
+          const { system, messages } = prepararMensajesAnthropic(mensajes);
+          const maxTokens = /3-5-haiku|3-haiku/i.test(config.modelo) ? 8192 : 16384;
+          return {
+            model: config.modelo,
+            max_tokens: maxTokens,
+            system,
+            messages,
+            stream: true
+          };
+        })()
+      : construirCuerpoOpenAI(config, mensajes, { omitirOpciones: omitirOpcionesOpenAI });
+
+    return fetch(urlDestino, {
+      method: "POST",
+      headers: cabecerasDestino,
+      signal: control.signal,
+      redirect: config.esPersonalizada ? "error" : "follow",
+      body: JSON.stringify(payload)
+    });
+  };
+
   let respuesta: Response;
   try {
-    respuesta = await fetch(`${base}/chat/completions`, {
-      method: "POST",
-      headers: {
-        "Content-Type": "application/json",
-        Authorization: `Bearer ${clave}`
-      },
-      signal: control.signal,
-      body: JSON.stringify({
-        model: modelo,
-        messages: mensajes,
-        stream: true,
-        // El contrato exige un objeto JSON: el prompt lo describe explícitamente.
-        response_format: { type: "json_object" },
-        // Sin modo pensamiento: necesitamos la ficha, no la deliberación.
-        thinking: { type: "disabled" },
-        // Alto a propósito: una ficha microcurricular completa (varias sesiones
-        // con sus tres fases, evidencias, instrumentos y rúbrica) es un JSON
-        // grande, y quedarse corto produce exactamente un JSON truncado.
-        // El tope del modelo es 384K.
-        max_tokens: 32000
-      })
-    });
+    respuesta = await hacerPeticion(false);
   } catch (error) {
     clearTimeout(reloj);
     req.signal.removeEventListener("abort", abortar);
@@ -515,16 +597,43 @@ export async function POST(req: NextRequest) {
       esTimeout ? 504 : 502,
       esTimeout ? "timeout" : "red",
       esTimeout
-        ? "DeepSeek tardó más de 60 segundos. Reintenta o pide una modificación más acotada."
-        : "No se pudo contactar a DeepSeek. Revisa tu conexión e inténtalo de nuevo."
+        ? `${config.proveedorNombre} tardó más de 60 segundos. Reintenta o pide una modificación más acotada.`
+        : `No se pudo contactar a ${config.proveedorNombre}. Revisa tu conexión o la configuración e inténtalo de nuevo.`
     );
+  }
+
+  if (!respuesta.ok || !respuesta.body) {
+    let detalle = await detalleDeError(respuesta);
+    // Si un modelo compatible con OpenAI rechaza `response_format` o `thinking`, reintentamos sin ellos.
+    if (
+      !esAnthropic &&
+      (respuesta.status === 400 || respuesta.status === 422) &&
+      /response_format|json_object|thinking/i.test(detalle)
+    ) {
+      try {
+        const reintentoRes = await hacerPeticion(true);
+        if (reintentoRes.ok && reintentoRes.body) {
+          respuesta = reintentoRes;
+        } else {
+          detalle = await detalleDeError(reintentoRes);
+          respuesta = reintentoRes;
+        }
+      } catch {
+        /* se reporta el error original abajo */
+      }
+    }
   }
 
   if (!respuesta.ok || !respuesta.body) {
     const detalle = await detalleDeError(respuesta);
     clearTimeout(reloj);
     req.signal.removeEventListener("abort", abortar);
-    const { code, mensaje } = mensajeDeEstado(respuesta.status, detalle, esPropia);
+    const { code, mensaje } = mensajeDeEstado(
+      respuesta.status,
+      detalle,
+      config.esPropia,
+      config.proveedorNombre
+    );
     return errorJson(respuesta.status, code, mensaje);
   }
 
@@ -568,30 +677,46 @@ export async function POST(req: NextRequest) {
 
           try {
             const trozo = JSON.parse(carga) as {
+              // Formato OpenAI / compatible
               choices?: {
                 delta?: { content?: string | null };
                 finish_reason?: string | null;
               }[];
-              usage?: { completion_tokens?: number; prompt_tokens?: number };
+              usage?: { completion_tokens?: number; prompt_tokens?: number; output_tokens?: number };
+              // Formato Anthropic Messages SSE
+              type?: string;
+              delta?: { type?: string; text?: string; stop_reason?: string | null };
               error?: unknown;
             };
             eventos++;
-            // DeepSeek puede mandar un error DENTRO del stream, con HTTP 200.
-            // Antes se ignoraba y el cliente solo veía una respuesta vacía.
-            if (trozo.error) {
-              errorArriba = textoLegible(trozo.error) || "error del proveedor";
+            // El proveedor puede mandar un error DENTRO del stream, con HTTP 200.
+            if (trozo.error || trozo.type === "error") {
+              errorArriba = textoLegible(trozo.error ?? trozo) || "error del proveedor";
               enviar(`data: ${JSON.stringify({ meta: { error: errorArriba } })}\n\n`);
             }
-            const eleccion = trozo.choices?.[0];
-            const delta = eleccion?.delta?.content;
-            if (delta) {
-              contenidoChars += delta.length;
-              enviar(`data: ${JSON.stringify({ t: delta })}\n\n`);
+            if (esAnthropic) {
+              if (trozo.type === "content_block_delta" && trozo.delta?.type === "text_delta" && trozo.delta.text) {
+                contenidoChars += trozo.delta.text.length;
+                enviar(`data: ${JSON.stringify({ t: trozo.delta.text })}\n\n`);
+              }
+              if (trozo.type === "message_delta") {
+                if (trozo.delta?.stop_reason) {
+                  fin = trozo.delta.stop_reason === "max_tokens" ? "length" : trozo.delta.stop_reason;
+                }
+                if (typeof trozo.usage?.output_tokens === "number") {
+                  tokens = trozo.usage.output_tokens;
+                }
+              }
+            } else {
+              const eleccion = trozo.choices?.[0];
+              const delta = eleccion?.delta?.content;
+              if (delta) {
+                contenidoChars += delta.length;
+                enviar(`data: ${JSON.stringify({ t: delta })}\n\n`);
+              }
+              if (eleccion?.finish_reason) fin = eleccion.finish_reason;
+              if (trozo.usage) tokens = trozo.usage.completion_tokens ?? null;
             }
-            // El motivo de corte explica casi todos los JSON truncados:
-            // sin esto, un "length" se veía igual que una respuesta rota.
-            if (eleccion?.finish_reason) fin = eleccion.finish_reason;
-            if (trozo.usage) tokens = trozo.usage.completion_tokens ?? null;
           } catch {
             // Un trozo ilegible no debe tumbar el stream completo.
           }

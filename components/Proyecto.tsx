@@ -11,7 +11,9 @@ import {
   type AccionDocumento
 } from "@/components/proyecto/ExportarRespaldoSeccion";
 import { MapaArbolGrafico } from "@/components/proyecto/MapaArbolGrafico";
+import type { EntradaConfigIA } from "@/hooks/useClaveIA";
 import type { NivelCatalogo } from "@/lib/catalogo";
+import type { ConfigIASesion } from "@/lib/clave";
 import type { EstadoGuardadoV3, ProyectoCurricular } from "@/lib/proyecto";
 
 export type { AccionDocumento };
@@ -61,6 +63,7 @@ export function ProyectoHub({
   estadoAsistente,
   asistenteFalla,
   hayClave,
+  configIA,
   onGuardarClave,
   onBorrarClave,
   temaOscuro,
@@ -98,7 +101,8 @@ export function ProyectoHub({
   estadoAsistente: string;
   asistenteFalla: boolean;
   hayClave: boolean;
-  onGuardarClave: (clave: string) => void;
+  configIA?: ConfigIASesion | null;
+  onGuardarClave: (clave: EntradaConfigIA) => boolean | void;
   onBorrarClave: () => void;
   temaOscuro: boolean;
   onCambiarTema: () => void;
@@ -225,6 +229,7 @@ export function ProyectoHub({
           estadoAsistente={estadoAsistente}
           asistenteFalla={asistenteFalla}
           hayClave={hayClave}
+          configIA={configIA}
           onGuardarClave={onGuardarClave}
           onBorrarClave={onBorrarClave}
           hayAlgoQueBorrar={hayAlgoQueBorrar}

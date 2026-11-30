@@ -365,6 +365,7 @@ export default function Page() {
           estadoAsistente={claveIA.etiquetaSalud}
           asistenteFalla={claveIA.asistenteFalla}
           hayClave={claveIA.claveUsuario !== null}
+          configIA={claveIA.configUsuario}
           onGuardarClave={claveIA.guardarClavePropia}
           onBorrarClave={claveIA.borrarClavePropia}
           temaOscuro={temaOscuro}

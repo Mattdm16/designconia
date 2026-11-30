@@ -5,7 +5,7 @@ Aplicación web asistida por IA para diseño curricular universitario en tres ni
 ## Requisitos
 
 - **Node.js `>= 22.18.0`** (las pruebas unitarias de `lib/` usan ejecución nativa de TypeScript en Node).
-- Una clave de API de **DeepSeek** (`DEEPSEEK_API_KEY` en `.env.local` o clave propia ingresada en el navegador vía *Clave IA*).
+- Una clave de API de **DeepSeek**, **OpenAI**, **Anthropic (Claude)**, **Google Gemini**, **Groq**, **OpenRouter** o cualquier endpoint compatible con OpenAI (`AI_API_KEY` / `DEEPSEEK_API_KEY` en `.env.local` o clave propia ingresada en el navegador vía *Proyecto → Configuración → Clave y proveedor de IA*).
 - *(Opcional)* Proyecto de **Supabase** para sincronizar proyectos en la nube (ver [`docs/NUBE.md`](docs/NUBE.md)).
 
 ## Puesta en marcha
