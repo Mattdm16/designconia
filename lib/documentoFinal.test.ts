@@ -315,6 +315,51 @@ prueba("tamaño configurable de logos varía en cabecera y evita solapamiento co
   }
 });
 
+prueba("tablas de afirmaciones en Macro y Meso conservan las citas en sus 5 columnas", () => {
+  const docMacro = construirDocumentoFormal(proyecto, "macro", "marco-1", brandKitPorDefecto());
+  const pagesMacro = maquetarDocumentoFormal(docMacro);
+  const textosMacro = pagesMacro.flatMap((p) => p.elementos.filter((e) => e.tipo === "texto").map((e) => e.texto)).join("\n");
+  assert(textosMacro.includes("capítulo 2"), "Macro incluye el localizador de la cita en el documento maquetado");
+  assert(textosMacro.includes("Orientación 01"), "Macro mantiene columna de código separada de la afirmación");
+});
+
+prueba("documentoFormalAPdf incrusta imágenes JPEG reales desde el mapa", () => {
+  const baseKit = brandKitPorDefecto();
+  const svg = "data:image/svg+xml;utf8,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 20 20'%3E%3Crect width='20' height='20'/%3E%3C/svg%3E";
+  const kit: BrandKit = {
+    ...baseKit,
+    activos: [{ id: "logo-1", tipo: "logo", nombre: "Logo U", mime: "image/svg+xml", dataUrl: svg, tamanoBytes: svg.length }]
+  };
+  const doc = construirDocumentoFormal(proyecto, "macro", "marco-1", kit);
+  const jpeg = new Uint8Array([0xff, 0xd8, 0xff, 0xd9]);
+  const bytes = documentoFormalAPdf(doc, new Map([["logo-1", { bytes: jpeg, ancho: 120, alto: 60 }]]));
+  const latin1 = new TextDecoder("latin1").decode(bytes);
+  assert(latin1.startsWith("%PDF-1.4"), "emite PDF válido");
+  assert(latin1.includes("/Subtype /Image") && latin1.includes("/Im1"), "incrusta el XObject JPEG");
+});
+
+prueba("identidadesPorMarco aísla la cabecera institucional entre marcos en un mismo proyecto", () => {
+  const multi = JSON.parse(JSON.stringify(proyecto)) as typeof proyecto;
+  multi.marcos.push({
+    ...multi.marcos[0],
+    id: "marco-2",
+    nombre: "Marco Sostenible",
+    emisor: "Instituto Horizonte",
+    principios: [],
+    afirmaciones: []
+  });
+  multi.identidadesPorMarco = {
+    "marco-1": {
+      ...identidadInstitucionalPorDefecto(),
+      institucion: "Universidad Politécnica Uno"
+    }
+  };
+  const doc1 = construirDocumentoFormal(multi, "macro", "marco-1", brandKitPorDefecto());
+  const doc2 = construirDocumentoFormal(multi, "macro", "marco-2", brandKitPorDefecto());
+  assert(doc1.cabecera[0] === "Universidad Politécnica Uno", "Marco 1 usa su identidad propia");
+  assert(doc2.cabecera[0] === "Instituto Horizonte", "Marco 2 conserva su emisor propio sin heredar la institución de Marco 1");
+});
+
 /* La exportación y la vista llaman a la misma función pura de maquetación. */
 function maquetarDocumentoFinalTest(doc: ReturnType<typeof construirDocumentoFormal>) {
   return maquetarDocumentoFormal(doc);

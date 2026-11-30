@@ -39,8 +39,10 @@ export function contextoProgramaExpediente(
   const rasPorId = new Map<string, string>();
   for (const a of asignaturas) {
     const nombre = a.microcurriculo.ident.asignatura.trim() || "Asignatura sin nombre";
-    for (const u of a.microcurriculo.contenido.unidades) {
-      for (const ra of u.resultadosAprendizaje) {
+    for (const u of a.microcurriculo.contenido.unidades ?? []) {
+      for (const ra of u.resultadosAprendizaje ?? []) {
+        const clave = `${a.id}:${ra.id}`;
+        if (!rasPorId.has(clave)) rasPorId.set(clave, `${ra.texto} (${nombre} · U${u.numero})`);
         if (!rasPorId.has(ra.id)) rasPorId.set(ra.id, `${ra.texto} (${nombre} · U${u.numero})`);
       }
     }
@@ -59,7 +61,9 @@ export function contextoProgramaExpediente(
       }
     }
     if (al.origen.tipo === "resultado_programa" && al.destino.tipo === "ra_micro") {
-      const t = rasPorId.get(al.destino.id);
+      const t =
+        (al.destino.contextoId ? rasPorId.get(`${al.destino.contextoId}:${al.destino.id}`) : undefined) ??
+        rasPorId.get(al.destino.id);
       if (t && programa?.resultadosPrograma.some((r) => r.id === al.origen.id)) {
         (rasPorResultado[al.origen.id] ??= []).push(t);
       }

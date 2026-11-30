@@ -4,7 +4,13 @@
  */
 
 import { esEstadoGuardadoV3, type EstadoGuardadoV3 } from "./proyecto.ts";
-import { MAX_RESPALDO_BYTES, nombreRespaldo, parsearRespaldo, serializarRespaldo } from "./respaldo.ts";
+import {
+  MAX_RESPALDO_BYTES,
+  fusionarDocumentoDesdeRespaldo,
+  nombreRespaldo,
+  parsearRespaldo,
+  serializarRespaldo
+} from "./respaldo.ts";
 import { normalizarMicrocurriculo } from "./schema.ts";
 
 type Caso = { nombre: string; fn: () => void };
@@ -99,6 +105,90 @@ prueba("rechaza basura sin tocar nada", () => {
 prueba("nombreRespaldo es estable y con fecha", () => {
   const nombre = nombreRespaldo(new Date(2026, 4, 9, 8, 5));
   assert(nombre === "designconia-respaldo-20260509-0805.json", `formato esperado, llegó ${nombre}`);
+});
+
+prueba("fusionarDocumentoDesdeRespaldo importa una asignatura sin sobrescribir las existentes", () => {
+  const actual = estadoValido();
+  const origen = estadoValido();
+  origen.proyecto.asignaturas[0].microcurriculo.ident.asignatura = "Cálculo Diferencial";
+  const r = fusionarDocumentoDesdeRespaldo(actual, origen, { nivel: "micro", id: "asig-1" });
+  assert(r.ok, "importación selectiva válida");
+  if (!r.ok) return;
+  assert(r.estado.proyecto.asignaturas.length === 2, "conserva la asignatura actual e incorpora la importada");
+  assert(r.nuevoId !== "asig-1", "asigna un id nuevo sin colisionar");
+  assert(r.nombreDoc === "Cálculo Diferencial", "devuelve el nombre del documento importado");
+  const importada = r.estado.proyecto.asignaturas.find((a) => a.id === r.nuevoId);
+  assert(importada?.programaId === null, "nace independiente");
+  assert(
+    importada?.microcurriculo.ident.programa === "[por definir]",
+    "no conserva el texto de un programa al que no está vinculada"
+  );
+  assert(esEstadoGuardadoV3(r.estado), "el estado combinado sigue siendo V3 válido");
+});
+
+prueba("fusionarDocumentoDesdeRespaldo remapea fuenteId si colisiona con una fuente distinta", () => {
+  const actual = estadoValido();
+  actual.proyecto.fuentesCurriculares.push({
+    id: "fuente_1",
+    titulo: "Plan Destino Distinto",
+    tipo: "modelo_educativo"
+  });
+  const origen = estadoValido();
+  origen.proyecto.fuentesCurriculares.push({
+    id: "fuente_1",
+    titulo: "Modelo Origen Real",
+    tipo: "modelo_educativo"
+  });
+  origen.proyecto.marcos.push({
+    id: "marco_origen",
+    nombre: "Marco Origen",
+    version: "1.0",
+    vigencia: null,
+    estado: "vigente",
+    principios: [
+      {
+        id: "pr_1",
+        texto: "Principio respaldado",
+        origen: "documento",
+        estado: "contrastado_con_fuente",
+        citas: [{ fuenteId: "fuente_1", pagina: 5 }]
+      }
+    ],
+    afirmaciones: [],
+    finalizado: false,
+    origenCopia: null
+  });
+  const r = fusionarDocumentoDesdeRespaldo(actual, origen, { nivel: "macro", id: "marco_origen" });
+  assert(r.ok, "importación de marco con colisión de fuenteId válida");
+  if (!r.ok) return;
+  assert(r.estado.proyecto.fuentesCurriculares.length === 2, "conserva ambas fuentes sin sobrescribir");
+  const marcoImp = r.estado.proyecto.marcos.find((m) => m.id === r.nuevoId);
+  const fuenteApuntada = r.estado.proyecto.fuentesCurriculares.find(
+    (f) => f.id === marcoImp?.principios[0]?.citas[0]?.fuenteId
+  );
+  assert(fuenteApuntada?.titulo === "Modelo Origen Real", "la cita apunta a la fuente remapeada correcta");
+  assert(esEstadoGuardadoV3(r.estado), "estado V3 válido");
+});
+
+prueba("serializarRespaldo limpia borradores vacíos sin documento", () => {
+  const estado = estadoValido();
+  estado.conversaciones["macro:sin-documento"] = {
+    scopeId: "macro:sin-documento",
+    modulo: "macro",
+    documentoId: null,
+    mensajes: [],
+    sugerencias: ["Sugerencia"],
+    intencion: "entender",
+    seccionActiva: null,
+    crudo: ""
+  };
+  const r = parsearRespaldo(serializarRespaldo(estado));
+  assert(r.ok, "respaldo limpio sigue siendo válido");
+  if (!r.ok) return;
+  assert(
+    r.estado.conversaciones["macro:sin-documento"] === undefined,
+    "omite scopes vacíos sin documento al serializar"
+  );
 });
 
 /* ---------------------------------------------------------------- */

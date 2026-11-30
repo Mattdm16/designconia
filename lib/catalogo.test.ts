@@ -7,9 +7,11 @@ import {
   buscarCatalogo,
   catalogar,
   duplicarDocumento,
+  eliminarDocumentoDelEstado,
   marcarFinalizado,
   normalizarBusqueda
 } from "./catalogo.ts";
+import { crearEstadoGuardadoV3Vacio } from "./estadoMicro.ts";
 import { normalizarMarco } from "./macro.ts";
 import { normalizarPrograma } from "./meso.ts";
 import type { ProyectoCurricular } from "./proyecto.ts";
@@ -145,6 +147,19 @@ prueba("duplicar el micro remapea RA y mideIds y no toca el original", () => {
     "el original no muta"
   );
   assert(r.proyecto.alineaciones.length === 0, "la copia no hereda alineaciones");
+
+  const normalizada = normalizarMicrocurriculo(copia.microcurriculo, {
+    preservarConfirmaciones: true,
+    preservarBorradoresEdicion: true
+  });
+  assert(
+    normalizada.contenido.unidades[0].resultadosAprendizaje[0].id === raCopia,
+    "el id _copia de RA sobrevive a la normalización"
+  );
+  assert(
+    normalizada.evaluacion.cortes[0].actividades[0].mideIds[0] === raCopia,
+    "mideIds de la copia sobrevive tras guardar"
+  );
 });
 
 prueba("duplicar macro y meso conserva contenido con ids propios", () => {
@@ -164,6 +179,67 @@ prueba("duplicar macro y meso conserva contenido con ids propios", () => {
   const copiaMeso = r2.proyecto.programas.find((p) => p.id === r2.nuevoId);
   assert(copiaMeso !== undefined && copiaMeso.codigo === undefined, "código limpio en la copia");
   assert(r2.proyecto.vinculosProgramaMarco.length === 0, "sin vínculos heredados");
+});
+
+prueba("eliminarDocumentoDelEstado borra solo ese documento y conserva las asignaturas", () => {
+  const proyecto = proyectoBase();
+  proyecto.marcos[0] = { ...proyecto.marcos[0], id: "marco-1" };
+  proyecto.programas[0] = { ...proyecto.programas[0], id: "prog-1" };
+  proyecto.asignaturas[0] = { ...proyecto.asignaturas[0], programaId: "prog-1" };
+  const base = {
+    ...crearEstadoGuardadoV3Vacio("proyecto-1"),
+    proyecto,
+    seleccion: { modulo: "meso" as const, documentoId: "prog-1" }
+  };
+  const r = eliminarDocumentoDelEstado(base, "meso", "prog-1");
+  assert(r.ok, "eliminación válida");
+  if (!r.ok) return;
+  assert(r.estado.proyecto.programas.length === 0, "programa eliminado");
+  assert(r.estado.proyecto.asignaturas.length === 1, "la asignatura sobrevive");
+  assert(r.estado.proyecto.asignaturas[0].programaId === null, "la asignatura queda desvinculada");
+  assert(
+    r.estado.seleccion.modulo === "inicio" && r.estado.seleccion.documentoId === null,
+    "regresa la selección a la pantalla de inicio al borrar el documento activo"
+  );
+});
+
+prueba("eliminarDocumentoDelEstado limpia prerrequisitos huérfanos en otras asignaturas", () => {
+  const proyecto = proyectoBase();
+  proyecto.marcos[0] = { ...proyecto.marcos[0], id: "marco-1" };
+  proyecto.programas[0] = { ...proyecto.programas[0], id: "prog-1" };
+  proyecto.asignaturas[0] = { ...proyecto.asignaturas[0], programaId: "prog-1" };
+  proyecto.asignaturas.push({
+    id: "asig-2",
+    programaId: "prog-1",
+    microcurriculo: normalizarMicrocurriculo({
+      folio: "MC-2026-0002",
+      ident: {
+        asignatura: "Algoritmos",
+        codigo: "ALG-301",
+        programa: "Ingeniería de Sistemas",
+        creditos: 4,
+        horas: { teoricas: 32, practicas: 32, independientes: 64 },
+        prerrequisitos: ["Matemáticas Discretas (MAT-201)"],
+        semestre: "3"
+      }
+    }),
+    finalizado: false,
+    origenCopia: null
+  });
+  const base = {
+    ...crearEstadoGuardadoV3Vacio("proyecto-1"),
+    proyecto,
+    seleccion: { modulo: "micro" as const, documentoId: "asig-2" }
+  };
+  const r = eliminarDocumentoDelEstado(base, "micro", "asig-1");
+  assert(r.ok, "eliminación de asignatura prerrequisito válida");
+  if (!r.ok) return;
+  const restante = r.estado.proyecto.asignaturas.find((a) => a.id === "asig-2");
+  assert(
+    restante?.microcurriculo.ident.prerrequisitos.length === 1 &&
+      restante.microcurriculo.ident.prerrequisitos[0] === "Sin prerrequisitos",
+    "limpia la referencia a la asignatura borrada y deja Sin prerrequisitos"
+  );
 });
 
 /* ---------------------------------------------------------------- */

@@ -96,6 +96,7 @@ prueba("validarFilaProyecto solo acepta V3", () => {
   assert(validarFilaProyecto({ datos: { version: 2 } }) === null, "versión vieja se rechaza");
   assert(validarFilaProyecto(null) === null, "nulo se rechaza");
   assert(validarFilaProyecto("texto") === null, "texto se rechaza");
+  assert(validarFilaProyecto({ datos: "cadena" }) === null, "datos no objeto se rechaza");
 });
 
 /* ---------------------------------------------------------------- */

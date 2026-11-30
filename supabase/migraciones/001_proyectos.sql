@@ -17,6 +17,22 @@ alter table public.proyectos
   add constraint proyectos_datos_tamano_max
   check (octet_length(datos::text) <= 10485760);
 
+create or replace function public.actualizar_fecha_proyecto()
+returns trigger
+language plpgsql
+as $$
+begin
+  new.actualizado_en = now();
+  return new;
+end;
+$$;
+
+drop trigger if exists trg_proyectos_actualizado_en on public.proyectos;
+create trigger trg_proyectos_actualizado_en
+  before update on public.proyectos
+  for each row
+  execute function public.actualizar_fecha_proyecto();
+
 alter table public.proyectos enable row level security;
 
 drop policy if exists "El docente lee solo su proyecto" on public.proyectos;

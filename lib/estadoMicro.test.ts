@@ -482,6 +482,48 @@ caso("los IDs de asignatura son deterministas para folios equivalentes", () => {
   assert(idPrimero.startsWith("asignatura_2026_isw-101_a_"), "el prefijo sanitiza el folio y conserva un hash");
 });
 
+caso("preserva confirmaciones de bibliografía y ids *_nuevo_* al guardar y releer", () => {
+  const micro = crearMicro("DCN-2026-CONF");
+  micro.bibliografia.obligatorias = [
+    { autor: "Sommerville", titulo: "Ingeniería de Software", dato: "Pearson", anio: "2020", edicion: "10ª", isbn: "", confirmada: true },
+    { autor: "", titulo: "", dato: "", anio: "", edicion: "", isbn: "", confirmada: false }
+  ];
+  micro.contenido.unidades = [
+    {
+      numero: 1,
+      titulo: "U1",
+      resultadosAprendizaje: [{ id: "ra_nuevo_abcd123", texto: "Diseña módulos." }],
+      temas: []
+    }
+  ];
+  micro.evaluacion.cortes = [
+    {
+      nombre: "Corte 1",
+      porcentaje: 100,
+      actividades: [
+        {
+          id: "act_nueva_ef4567",
+          nombre: "Taller",
+          descripcion: "",
+          instrumento: "Rúbrica",
+          herramientas: [],
+          mide: "",
+          mideIds: ["ra_nuevo_abcd123"]
+        }
+      ]
+    }
+  ];
+
+  const guardado = aplicarVistaMicroV3(crearEstadoGuardadoV3Vacio("p-conf"), crearVista(micro), "p-conf");
+  const leido = leerVistaMicroV3(guardado);
+  assert(leido.ok && leido.vista.microcurriculo !== null, "debe leerse el micro guardado");
+  assert(leido.vista.microcurriculo.bibliografia.obligatorias.length === 2, "preserva borrador en edición");
+  assert(leido.vista.microcurriculo.bibliografia.obligatorias[0].confirmada === true, "no borra confirmada: true");
+  assert(leido.vista.microcurriculo.contenido.unidades[0].resultadosAprendizaje[0].id === "ra_nuevo_abcd123", "preserva id ra_nuevo_*");
+  assert(leido.vista.microcurriculo.evaluacion.cortes[0].actividades[0].id === "act_nueva_ef4567", "preserva id act_nueva_*");
+  assert(leido.vista.microcurriculo.evaluacion.cortes[0].actividades[0].mideIds[0] === "ra_nuevo_abcd123", "conserva mideIds");
+});
+
 if (fallos > 0) {
   console.error(`\n${fallos}/${total} pruebas fallaron.`);
   process.exitCode = 1;

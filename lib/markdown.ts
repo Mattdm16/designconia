@@ -121,12 +121,13 @@ export function microcurriculoAMarkdown(m: Microcurriculo): string {
     l.push("");
   } else {
     for (const u of m.contenido.unidades) {
+      const ras = u.resultadosAprendizaje ?? [];
       l.push(`### Unidad ${u.numero}. ${u.titulo || POR_DEFINIR}`);
       l.push("");
-      if (u.resultadosAprendizaje.length) {
+      if (ras.length) {
         l.push("**Resultados de aprendizaje**");
         l.push("");
-        for (const r of u.resultadosAprendizaje) l.push(`- ${r.texto}`);
+        for (const r of ras) l.push(`- ${r.texto}`);
         l.push("");
       } else {
         l.push(`**Resultados de aprendizaje:** ${POR_DEFINIR}`);
@@ -134,7 +135,7 @@ export function microcurriculoAMarkdown(m: Microcurriculo): string {
       }
       for (const t of u.temas) {
         l.push(`- **${t.nombre || POR_DEFINIR}**`);
-        for (const s of t.subtemas) l.push(`  - ${s}`);
+        for (const s of t.subtemas ?? []) l.push(`  - ${s}`);
       }
       l.push("");
     }
@@ -143,17 +144,18 @@ export function microcurriculoAMarkdown(m: Microcurriculo): string {
   /* 5. Secuencia didáctica */
   l.push("## 5. Secuencia didáctica");
   l.push("");
-  if (m.secuencia.sesiones.length === 0 && m.secuencia.trabajosIndependientes.length === 0) {
+  const trabajos = m.secuencia.trabajosIndependientes ?? [];
+  if (m.secuencia.sesiones.length === 0 && trabajos.length === 0) {
     l.push(POR_DEFINIR);
     l.push("");
   } else {
     for (const s of m.secuencia.sesiones) {
       l.push(...sesionMd(s));
     }
-    if (m.secuencia.trabajosIndependientes.length > 0) {
+    if (trabajos.length > 0) {
       l.push("### Trabajo independiente (esfuerzo estimado)");
       l.push("");
-      for (const t of m.secuencia.trabajosIndependientes) {
+      for (const t of trabajos) {
         l.push(
           `- **${t.titulo || POR_DEFINIR}** — ${t.esfuerzoMin} min · Unidad ${t.unidad}` +
             (t.descripcion ? ` — ${t.descripcion}` : "")
@@ -195,7 +197,7 @@ export function microcurriculoAMarkdown(m: Microcurriculo): string {
       }
       for (const a of c.actividades) {
         const descripcion = a.descripcion ? `${a.nombre}: ${a.descripcion}` : a.nombre;
-        const vinculados = a.mideIds
+        const vinculados = (a.mideIds ?? [])
           .map((id) => textoRa(m, id))
           .filter((t): t is string => t !== null);
         const mide = vinculados.length ? vinculados.join("; ") : a.mide;
@@ -338,14 +340,14 @@ export function programaAMarkdown(p: ProgramaAcademico, ctx: ContextoProgramaTex
       l.push(`- **${r.texto.trim() || POR_DEFINIR}** (${estadoAfirmacionMd(r)})`);
       const respaldo = respaldoMd(r.citas, ctx.fuentes);
       if (respaldo) l.push(respaldo);
-      for (const s of ctx.principiosPorResultado[r.id] ?? []) l.push(`  - Sostenido por: ${s}`);
-      for (const s of ctx.rasPorResultado[r.id] ?? []) l.push(`  - Se concreta en: ${s}`);
+      for (const s of ctx.principiosPorResultado?.[r.id] ?? []) l.push(`  - Sostenido por: ${s}`);
+      for (const s of ctx.rasPorResultado?.[r.id] ?? []) l.push(`  - Se concreta en: ${s}`);
     }
   }
   l.push("");
   l.push("## Asignaturas vinculadas");
   l.push("");
-  l.push(ctx.asignaturas.length ? ctx.asignaturas.map((n) => `- ${n.trim() || POR_DEFINIR}`).join("\n") : `- ${POR_DEFINIR}`);
+  l.push(ctx.asignaturas?.length ? ctx.asignaturas.map((n) => `- ${n.trim() || POR_DEFINIR}`).join("\n") : `- ${POR_DEFINIR}`);
   l.push("");
   return l.join("\n");
 }

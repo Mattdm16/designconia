@@ -8,12 +8,14 @@ import {
   anioVigente,
   ANTIGUEDAD_MAX_ANIOS,
   construirFuentePdf,
+  extractosParaChat,
   extractosRelevantes,
   idAdjunto,
   mensajeRechazoPdf,
   parecePdf,
   recortarPagina,
   recortarTextoPorPagina,
+  sugerenciasPdfPorPartes,
   tieneFirmaPdfprimeros,
   tieneTextoAprovechable,
   MAX_CHARS_POR_PAGINA,
@@ -107,14 +109,56 @@ caso("construirFuentePdf exige antigüedad y recorta texto", () => {
   assert(!vieja.ok && vieja.motivo === "antiguo", "2020 se rechaza");
 });
 
-caso("extractosRelevantes prioriza páginas con solape", () => {
+caso("extractosRelevantes prioriza páginas con solape, rangos y muestreo de PDFs largos", () => {
   const paginas = ["modelos educativos y pedagogía", "receta de cocina", "evaluación de modelos educativos"];
   const ext = extractosRelevantes(paginas, "modelos educativos en la institución");
   assert(ext.length === 2, "dos páginas con solape");
   assert(ext[0].startsWith("(p. 1)"), "orden por página");
   assert(ext[1].startsWith("(p. 3)"), "tercera página incluida");
   const sinSolape = extractosRelevantes(paginas, "xyz qwerty");
-  assert(sinSolape.length === 1 && sinSolape[0].startsWith("(p. 1)"), "sin solape: primera página");
+  assert(sinSolape.length === 1 && sinSolape[0].startsWith("(p. 1)"), "sin solape corto: primera página");
+
+  const docLargo = Array.from({ length: 12 }, (_, i) =>
+    i === 6 ? "Criterios de rúbrica analítica y porcentajes por corte" : `Contenido general de la página ${i + 1}`
+  );
+  const rango = extractosRelevantes(docLargo, "lee páginas 4 a 6 del pdf");
+  assert(rango.some((e) => e.startsWith("(p. 4)")) && rango.some((e) => e.startsWith("(p. 6)")), "incluye rango pedido");
+
+  const porSinonimo = extractosRelevantes(docLargo, "saca evaluación sin tildes");
+  assert(porSinonimo.some((e) => e.startsWith("(p. 7)")), "sinónimo de evaluación localiza rúbrica");
+
+  const panorama = extractosRelevantes(docLargo, "extrae información del documento completo", 6, 500);
+  assert(panorama.length === 6, "muestrea múltiples páginas en PDF largo");
+  assert(panorama[0].startsWith("(p. 1)") && !panorama[5].startsWith("(p. 2)"), "cubre a lo largo del PDF");
+
+  const seisPags = Array.from({ length: 6 }, (_, i) => `Sección ${i + 1} sobre temas de clase y rúbrica`);
+  const todasSobre = extractosRelevantes(seisPags, "es sobre el documento que te estoy enviando");
+  assert(todasSobre.length === 6, "palabras vacías como 'sobre' no truncan un PDF de 6 páginas");
+  const todasMicro = extractosRelevantes(seisPags, "quiero que me hagas el micro de esta materia");
+  assert(todasMicro.length === 6, "petición genérica de crear micro envía todas las páginas disponibles");
+  const noImporta = extractosRelevantes(
+    seisPags.map((t, i) => (i === 3 ? `${t} Importancia de variables` : t)),
+    "no importa, tu hazlo"
+  );
+  assert(noImporta.length === 6, "frases coloquiales como 'no importa, tu hazlo' no recortan páginas");
+});
+
+caso("extractosParaChat envía todo el PDF cuando cabe en el presupuesto", () => {
+  const paginas = Array.from({ length: 8 }, (_, i) => `Página ${i + 1}: contenido completo de prueba sobre la unidad.`);
+  const todo = extractosParaChat(paginas, "no importa, tu hazlo");
+  assert(todo.length === 8, "envía las 8 páginas completas");
+  assert(todo[0].startsWith("(p. 1)") && todo[7].startsWith("(p. 8)"), "conserva orden 1..8");
+
+  const docMasivo = Array.from({ length: 60 }, (_, i) => `Página ${i + 1}: ${"x".repeat(1200)}`);
+  const acotado = extractosParaChat(docMasivo, "arma el documento completo", 10_000, 10, 1500);
+  assert(acotado.length >= 6 && acotado.length <= 10, "en PDFs masivos aprovecha el presupuesto con múltiples páginas");
+});
+
+caso("sugerenciasPdfPorPartes entrega propuestas concretas por nivel", () => {
+  for (const mod of ["inicio", "macro", "meso", "micro"] as const) {
+    const items = sugerenciasPdfPorPartes(mod);
+    assert(items.length === 3 && items.every((s) => s.trim().length > 10), `sugerencias válidas para ${mod}`);
+  }
 });
 
 if (fallos > 0) {

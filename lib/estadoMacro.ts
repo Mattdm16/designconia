@@ -310,6 +310,36 @@ export function aplicarVistaMacroV3(
   // La vista transporta la lista completa de fuentes: el editor Macro es quien
   // las gestiona en este corte, así que altas, ediciones y bajas se reflejan.
   estado.proyecto.fuentesCurriculares = clonar(vistaCopia.fuentes);
+  const fuentesVigentes = new Set(estado.proyecto.fuentesCurriculares.map((f) => f.id));
+  const podarAfirmaciones = <T extends { origen: string; estado: string; citas: { fuenteId: string }[] }>(
+    lista: T[]
+  ): T[] =>
+    lista.map((a) => {
+      const citas = a.citas.filter((c) => fuentesVigentes.has(c.fuenteId));
+      if (citas.length === a.citas.length) return a;
+      const exigeRespaldo = a.origen === "documento" || a.estado === "contrastado_con_fuente";
+      return {
+        ...a,
+        citas,
+        ...(exigeRespaldo && citas.length === 0
+          ? {
+              origen: a.origen === "documento" ? "docente" : a.origen,
+              estado: a.estado === "contrastado_con_fuente" ? "sin_confirmar" : a.estado
+            }
+          : {})
+      };
+    });
+  estado.proyecto.marcos = estado.proyecto.marcos.map((m) => ({
+    ...m,
+    principios: podarAfirmaciones(m.principios),
+    afirmaciones: podarAfirmaciones(m.afirmaciones)
+  }));
+  estado.proyecto.programas = estado.proyecto.programas.map((p) => ({
+    ...p,
+    perfilIngreso: podarAfirmaciones(p.perfilIngreso),
+    perfilEgreso: podarAfirmaciones(p.perfilEgreso),
+    resultadosPrograma: podarAfirmaciones(p.resultadosPrograma)
+  }));
 
   // Si la edición borró principios vinculados, se podan las huérfanas.
   estado.proyecto.alineaciones = podarAlineacionesHuerfanas(estado.proyecto);

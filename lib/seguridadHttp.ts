@@ -5,6 +5,8 @@
 
 type RegistroTasa = { conteo: number; reinicioEn: number };
 
+const MAX_ENTRADAS_TASA = 5000;
+
 function almacenTasa(): Map<string, RegistroTasa> {
   const g = globalThis as unknown as { __designconiaTasa?: Map<string, RegistroTasa> };
   if (!g.__designconiaTasa) g.__designconiaTasa = new Map();
@@ -41,6 +43,10 @@ export function permitirPorTasa(
   const id = `${cubo}:${clave}`;
   const actual = mapa.get(id);
   if (!actual || actual.reinicioEn <= ahora) {
+    if (!actual && mapa.size >= MAX_ENTRADAS_TASA) {
+      const primero = mapa.keys().next().value;
+      if (primero !== undefined) mapa.delete(primero);
+    }
     mapa.set(id, { conteo: 1, reinicioEn: ahora + ventanaMs });
     return true;
   }

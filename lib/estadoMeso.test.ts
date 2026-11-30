@@ -342,6 +342,29 @@ caso("vincula una asignatura existente al programa", () => {
   );
   assert(asignaturasSinPrograma(vinculado.proyecto).length === 0, "ya no está independiente");
   assert(vinculado.proyecto.asignaturas[0].programaId === progId, "programaId asignado");
+  assert(
+    vinculado.proyecto.asignaturas[0].microcurriculo.ident.programa === "Ingeniería",
+    "respeta ident.programa cuando ya tenía un nombre real"
+  );
+
+  // Cuando ident.programa está como [por definir], vincular lo rellena con el nombre del programa.
+  let estadoSinProg = crearEstadoGuardadoV3Vacio("proyecto-rellena-prog");
+  const baseSinProg = crearVacia();
+  baseSinProg.ident.programa = "[por definir]";
+  estadoSinProg = aplicarVistaMicroV3(
+    estadoSinProg,
+    { microcurriculo: baseSinProg, mensajes: [], sugerencias: [], intencion: "entender", seccionActiva: null, crudo: "" },
+    "proyecto-rellena-prog"
+  );
+  const asigId2 = estadoSinProg.seleccion.documentoId as string;
+  estadoSinProg = aplicarVistaMesoV3(estadoSinProg, crearVista(crearPrograma()), "proyecto-rellena-prog");
+  const progId2 = estadoSinProg.seleccion.documentoId as string;
+  const linked2 = vincularAsignaturaAPrograma(estadoSinProg, progId2, asigId2);
+  assert(linked2 !== null, "vincula cuando ident.programa estaba sin definir");
+  assert(
+    linked2.proyecto.asignaturas[0].microcurriculo.ident.programa === "Ingeniería de Software",
+    "rellena ident.programa cuando estaba como [por definir]"
+  );
 });
 
 caso("vincular ids inexistentes devuelve null sin mutar", () => {

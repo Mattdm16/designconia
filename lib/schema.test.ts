@@ -722,7 +722,7 @@ prueba("rechaza una referencia sin el campo confirmada", () => {
 grupo("apertura");
 
 prueba("el saludo NO pide datos ni propone enfoques", () => {
-  assert.match(SALUDO_APERTURA, /qué querés hacer hoy/i);
+  assert.match(SALUDO_APERTURA, /qué quieres hacer hoy/i);
   for (const prohibido of ["asignatura", "tema", "créditos", "semestre", "unidad", "rúbrica"]) {
     assert.ok(!SALUDO_APERTURA.toLowerCase().includes(prohibido), `el saludo no debe pedir "${prohibido}"`);
   }
@@ -1491,6 +1491,100 @@ prueba("el PDF escapa paréntesis y barras invertidas", () => {
   const pdf = Buffer.from(textoAPdf("Texto con (paréntesis) y \\ barra")).toString("latin1");
   assert.match(pdf, /\\\(paréntesis\\\)/);
   assert.match(pdf, /\\\\ barra/);
+});
+
+grupo("parches parciales de IA y duración extendida");
+
+prueba("un parche parcial de evaluación conserva mideIds y resuelve referencias contra unidades previas", () => {
+  const anterior = normalizarMicrocurriculo({
+    folio: "MC-2026-8001",
+    ident: {
+      asignatura: "Estructuras de Datos",
+      codigo: "ISC-202",
+      programa: "Ingeniería en Sistemas",
+      creditos: 4,
+      horas: { teoricas: 32, practicas: 32, independientes: 64 },
+      prerrequisitos: ["ISC-101"],
+      semestre: "2"
+    },
+    justificacion: "Justificación consolidada de la asignatura universitaria.",
+    objetivos: { generales: ["Analizar estructuras"], especificas: ["Implementar árboles"] },
+    contenido: {
+      unidades: [
+        {
+          numero: 1,
+          titulo: "Listas y pilas",
+          resultadosAprendizaje: ["Implementa listas enlazadas con complejidad controlada"],
+          temas: [{ nombre: "Listas", subtemas: ["Simples"] }]
+        },
+        {
+          numero: 2,
+          titulo: "Árboles AVL",
+          resultadosAprendizaje: ["Balancea árboles binarios de búsqueda"],
+          temas: [{ nombre: "AVL", subtemas: ["Rotaciones"] }]
+        }
+      ]
+    }
+  });
+  const ra1 = anterior.contenido.unidades[0].resultadosAprendizaje[0].id;
+  const respuestaParcial = parsearRespuesta(
+    JSON.stringify({
+      mensaje: "Agregué la evaluación en 2 cortes.",
+      sugerencias: [],
+      intencion: "editar",
+      seccionActiva: "evaluacion",
+      generar: true,
+      borrador: {
+        evaluacion: {
+          cortes: [
+            {
+              nombre: "Corte 1",
+              porcentaje: 50,
+              actividades: [
+                {
+                  nombre: "Taller de listas",
+                  descripcion: "Implementación en C",
+                  instrumento: "Rúbrica analítica",
+                  herramientas: ["GCC"],
+                  mideIds: [ra1]
+                }
+              ]
+            },
+            {
+              nombre: "Corte 2",
+              porcentaje: 50,
+              actividades: [
+                {
+                  nombre: "Proyecto AVL",
+                  descripcion: "Árbol auto-balanceado",
+                  instrumento: "Lista de cotejo",
+                  herramientas: ["Git"],
+                  mide: "Unidad 2"
+                }
+              ]
+            }
+          ]
+        }
+      }
+    })
+  );
+  assert.equal(respuestaParcial.ok, true);
+  if (!respuestaParcial.ok || !respuestaParcial.borrador) return;
+  const fusionado = mergeMicrocurriculo(anterior, respuestaParcial.microcurriculo);
+  assert.equal(fusionado.ident.asignatura, "Estructuras de Datos", "conserva identificación previa");
+  assert.equal(fusionado.contenido.unidades.length, 2, "conserva las unidades previas");
+  assert.deepEqual(fusionado.evaluacion.cortes[0].actividades[0].mideIds, [ra1], "conserva mideIds exacto del parche parcial");
+  const ra2 = anterior.contenido.unidades[1].resultadosAprendizaje[0].id;
+  assert.deepEqual(fusionado.evaluacion.cortes[1].actividades[0].mideIds, [ra2], "resuelve 'Unidad 2' contra unidades previas");
+});
+
+prueba("normalizarMicrocurriculo admite sesiones por encima de 600 minutos hasta 2400", () => {
+  const m = normalizarMicrocurriculo({
+    secuencia: {
+      sesiones: [{ unidad: 1, tema: "Bloque intensivo", tipo: "teorica", duracionMin: 960 }]
+    }
+  });
+  assert.equal(m.secuencia.sesiones[0].duracionMin, 960);
 });
 
 /* ---------------------------------------------------------------- */

@@ -94,7 +94,18 @@ async function comprobar(clave: string, modelo: string, esPropia = false): Promi
 
 const CABECERAS_SIN_CACHE = { "Cache-Control": "no-store" } as const;
 
-export async function GET() {
+export async function GET(req: Request) {
+  if (!permitirPorTasa("salud_get", ipCliente(req), 60, 60_000)) {
+    return NextResponse.json(
+      {
+        conexion: "proveedor",
+        ia: false,
+        modelo: MODELO_POR_DEFECTO,
+        mensaje: "Demasiadas comprobaciones seguidas. Espera un minuto."
+      },
+      { status: 429, headers: CABECERAS_SIN_CACHE }
+    );
+  }
   const clave = normalizarClave(process.env.DEEPSEEK_API_KEY);
   const modelo = process.env.DEEPSEEK_MODEL?.trim() || MODELO_POR_DEFECTO;
 

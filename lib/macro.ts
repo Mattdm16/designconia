@@ -12,26 +12,27 @@
 
 import { esIntencion, type Intencion } from "./prompt.ts";
 import { SECCIONES_MACRO, type SeccionMacro } from "./promptMacro.ts";
-import { POR_DEFINIR, SUGERENCIAS_MAX, aislarObjeto, booleano, lista, repararJSON, texto, textoOpcional } from "./schema.ts";
+import {
+  fusionarListaAfirmaciones,
+  idAfirmacion,
+  normalizarOrigenCopiaDocumento
+} from "./afirmaciones.ts";
+import { parsearObjetoIA, SUGERENCIAS_MAX } from "./parseoIA.ts";
+import { booleano, lista, texto, textoOpcional } from "./schema.ts";
+import { claveSinTildes, esObjeto, normalizarUrlSegura, sufijoDeterminista, textoReal } from "./utilidades.ts";
 import type {
   AfirmacionCurricular,
-  CitaFuenteCurricular,
-  EstadoAfirmacion,
   EstadoMarco,
   FuenteCurricular,
   MarcoEducativoInstitucional,
   OrigenAfirmacion,
-  OrigenCopiaDocumento,
   TipoFuenteCurricular,
   Vigencia
 } from "./proyecto.ts";
 
+export { idAfirmacion };
 export type { SeccionMacro };
 export { SECCIONES_MACRO };
-
-/* ------------------------------------------------------------------ */
-/* Topes                                                               */
-/* ------------------------------------------------------------------ */
 
 export const LIMITES_MACRO = {
   principios: 12,
@@ -39,12 +40,6 @@ export const LIMITES_MACRO = {
   fuentes: 8
 } as const;
 
-const ORIGENES: readonly OrigenAfirmacion[] = ["docente", "documento", "sugerencia_IA", "derivado"];
-const ESTADOS_AFIRMACION: readonly EstadoAfirmacion[] = [
-  "sin_confirmar",
-  "confirmado_por_docente",
-  "contrastado_con_fuente"
-];
 const ESTADOS_MARCO: readonly EstadoMarco[] = ["borrador", "vigente", "archivado"];
 const TIPOS_FUENTE: readonly TipoFuenteCurricular[] = [
   "modelo_educativo",
@@ -66,130 +61,12 @@ export const ETIQUETA_ORIGEN: Record<OrigenAfirmacion, string> = {
   derivado: "Derivada"
 };
 
-/* ------------------------------------------------------------------ */
-/* Utilidades                                                          */
-/* ------------------------------------------------------------------ */
-
-function esObjeto(v: unknown): v is Record<string, unknown> {
-  return typeof v === "object" && v !== null && !Array.isArray(v);
-}
-
-/** ¿Este texto tiene contenido real, y no es el marcador de «falta»? */
-function textoReal(v: string): boolean {
-  const t = v.trim();
-  return Boolean(t) && t !== POR_DEFINIR;
-}
-
-/** Clave para comparar afirmaciones sin depender de tildes ni espacios. */
-function claveTexto(v: string): string {
-  return v
-    .normalize("NFD")
-    .replace(/[\u0300-\u036f]/g, "")
-    .toLowerCase()
-    .replace(/\s+/g, " ")
-    .trim();
-}
-
-/** Doble FNV-1a: determinista en navegador y Node, sin crypto ni dependencias. */
-function sufijoDeterminista(semilla: string): string {
-  const fnv = (inicio: number) => {
-    let hash = inicio >>> 0;
-    for (let i = 0; i < semilla.length; i++) hash = Math.imul(hash ^ semilla.charCodeAt(i), 0x01000193);
-    return (hash >>> 0).toString(36).padStart(7, "0");
-  };
-  return `${fnv(0x811c9dc5)}${fnv(0x9e3779b9)}`;
-}
-
-/** Identificador estable derivado del propio texto de la afirmación. */
-export function idAfirmacion(prefijo: string, textoAfirmacion: string): string {
-  return `${prefijo}_${sufijoDeterminista(claveTexto(textoAfirmacion))}`;
-}
-
-/* ------------------------------------------------------------------ */
-/* Normalización                                                       */
-/* ------------------------------------------------------------------ */
-
 function normalizarVigencia(v: unknown): Vigencia | null {
   if (!esObjeto(v)) return null;
   const desde = typeof v.desde === "string" && v.desde.trim() ? v.desde.trim() : null;
   const hasta = typeof v.hasta === "string" && v.hasta.trim() ? v.hasta.trim() : null;
   if (!desde && !hasta) return null;
   return { desde, hasta };
-}
-
-/**
- * Normaliza citas a fuentes curriculares. Solo se conservan las citas con
- * localizador (localizador, sección o página): una cita sin localizador no
- * pasa el guard del agregado y bloquearía el guardado, así que se descarta y
- * la afirmación que la necesitaba se degrada a sugerencia.
- */
-function normalizarCitas(v: unknown): CitaFuenteCurricular[] {
-  if (!Array.isArray(v)) return [];
-  const salida: CitaFuenteCurricular[] = [];
-  for (const cruda of v) {
-    if (!esObjeto(cruda)) continue;
-    const fuenteId = textoOpcional(cruda.fuenteId).trim();
-    if (!fuenteId) continue;
-    const cita: CitaFuenteCurricular = { fuenteId };
-    const localizador = textoOpcional(cruda.localizador).trim();
-    const seccion = textoOpcional(cruda.seccion).trim();
-    const pagina = cruda.pagina;
-    if (localizador) cita.localizador = localizador;
-    if (seccion) cita.seccion = seccion;
-    if (typeof pagina === "number" && Number.isFinite(pagina)) cita.pagina = pagina;
-    else if (typeof pagina === "string" && pagina.trim()) cita.pagina = pagina.trim();
-    if (!cita.localizador && !cita.seccion && cita.pagina === undefined) continue;
-    salida.push(cita);
-  }
-  return salida;
-}
-
-/**
- * Normaliza una afirmación. Si el modelo la marca como documentada o
- * contrastada pero no trae cita, se degrada a sugerencia: una afirmación sin
- * respaldo no puede parecer verificada.
- */
-function normalizarAfirmacion(
-  v: unknown,
-  prefijo: string,
-  anterior: AfirmacionCurricular | null
-): AfirmacionCurricular | null {
-  const crudo = typeof v === "string" ? { texto: v } : esObjeto(v) ? v : null;
-  if (!crudo) return null;
-
-  const contenido = texto(crudo.texto ?? crudo.afirmacion ?? crudo.descripcion ?? crudo.nombre, "");
-  if (!textoReal(contenido)) return null;
-
-  const citas = normalizarCitas(crudo.citas);
-  const origenCrudo = crudo.origen;
-  let origen: OrigenAfirmacion = ORIGENES.includes(origenCrudo as OrigenAfirmacion)
-    ? (origenCrudo as OrigenAfirmacion)
-    : "sugerencia_IA";
-  let estado: EstadoAfirmacion = ESTADOS_AFIRMACION.includes(crudo.estado as EstadoAfirmacion)
-    ? (crudo.estado as EstadoAfirmacion)
-    : "sin_confirmar";
-
-  const exigeRespaldo = origen === "documento" || estado === "contrastado_con_fuente";
-  if (exigeRespaldo && citas.length === 0) {
-    origen = "sugerencia_IA";
-    estado = "sin_confirmar";
-  }
-
-  // El docente manda: si ya había confirmado este texto, se conserva.
-  if (anterior && anterior.estado === "confirmado_por_docente") {
-    estado = "confirmado_por_docente";
-    origen = anterior.origen === "documento" ? anterior.origen : "docente";
-  }
-
-  const citasFinales = citas.length > 0 ? citas : anterior?.citas ?? [];
-
-  return {
-    id: anterior?.id ?? idAfirmacion(prefijo, contenido),
-    texto: contenido,
-    origen,
-    estado,
-    citas: citasFinales
-  };
 }
 
 function normalizarFuente(v: unknown): FuenteCurricular | null {
@@ -201,25 +78,22 @@ function normalizarFuente(v: unknown): FuenteCurricular | null {
   const tipo: TipoFuenteCurricular = TIPOS_FUENTE.includes(tipoCrudo as TipoFuenteCurricular)
     ? (tipoCrudo as TipoFuenteCurricular)
     : "otro";
-  // El id deriva solo del título: dos entradas con el mismo título son la
-  // misma fuente y colapsan al deduplicar, sin importar su posición.
   const fuente: FuenteCurricular = {
-    id: `fuente_${sufijoDeterminista(claveTexto(titulo))}`,
+    id: `fuente_${sufijoDeterminista(claveSinTildes(titulo))}`,
     titulo,
     tipo
   };
   const emisor = textoOpcional(crudo.emisor).trim();
-  const urlCruda = textoOpcional(crudo.url).trim();
-  const url = /^\s*(?:javascript|data|vbscript):/i.test(urlCruda) ? "" : urlCruda;
+  const url = normalizarUrlSegura(textoOpcional(crudo.url));
   const identificador = textoOpcional(crudo.identificador).trim();
   const fecha = textoOpcional(crudo.fechaPublicacion).trim();
   if (emisor) fuente.emisor = emisor;
   if (url) fuente.url = url;
   if (identificador) fuente.identificador = identificador;
   if (fecha) fuente.fechaPublicacion = fecha;
-  // Campos de PDFs integrados: se conservan si ya venían validados, nunca se
-  // inventan desde el modelo.
-  if (typeof crudo.anio === "number" && Number.isInteger(crudo.anio)) fuente.anio = crudo.anio;
+  if (typeof crudo.anio === "number" && Number.isInteger(crudo.anio) && crudo.anio >= 1900 && crudo.anio <= 2100) {
+    fuente.anio = crudo.anio;
+  }
   const nombreArchivo = textoOpcional(crudo.nombreArchivo).trim();
   if (nombreArchivo) fuente.nombreArchivo = nombreArchivo;
   const textoExtraido = textoOpcional(crudo.textoExtraido);
@@ -228,32 +102,6 @@ function normalizarFuente(v: unknown): FuenteCurricular | null {
     fuente.paginas = crudo.paginas;
   }
   return fuente;
-}
-
-function fusionarLista(
-  crudas: unknown[],
-  anteriores: AfirmacionCurricular[],
-  prefijo: string,
-  max: number
-): AfirmacionCurricular[] {
-  const salida: AfirmacionCurricular[] = [];
-  const vistos = new Set<string>();
-
-  for (const cruda of crudas) {
-    const crudo = typeof cruda === "string" ? { texto: cruda } : esObjeto(cruda) ? cruda : null;
-    if (!crudo) continue;
-    const contenido = texto(crudo.texto ?? crudo.afirmacion ?? crudo.descripcion ?? crudo.nombre, "");
-    if (!textoReal(contenido)) continue;
-    const clave = claveTexto(contenido);
-    if (vistos.has(clave)) continue;
-    vistos.add(clave);
-    const previa = anteriores.find((a) => claveTexto(a.texto) === clave) ?? null;
-    const normalizada = normalizarAfirmacion(crudo, prefijo, previa);
-    if (normalizada) salida.push(normalizada);
-    if (salida.length >= max) break;
-  }
-
-  return salida;
 }
 
 /**
@@ -327,20 +175,17 @@ export function crearMarcoVacio(id: string): MarcoEducativoInstitucional {
  * Valida de qué documento nació una copia. Cualquier otra forma se descarta:
  * el origen de copia es trazabilidad, nunca un dato inventado.
  */
-export function normalizarOrigenCopia(v: unknown): OrigenCopiaDocumento | null {
-  if (!esObjeto(v)) return null;
-  const nivel = v.nivel;
-  if (nivel !== "macro" && nivel !== "meso" && nivel !== "micro") return null;
-  if (typeof v.id !== "string" || !v.id.trim()) return null;
-  if (typeof v.nombre !== "string" || !v.nombre.trim()) return null;
-  return { nivel, id: v.id.trim(), nombre: v.nombre.trim().slice(0, 160) };
-}
+export { normalizarOrigenCopiaDocumento as normalizarOrigenCopia } from "./afirmaciones.ts";
 
 /**
  * Construye un marco válido a partir de lo que devolvió el modelo, conservando
  * lo confirmado por el docente y sin inventar fuentes.
  */
-export function normalizarMarco(v: unknown, anterior: MarcoEducativoInstitucional | null = null): MarcoEducativoInstitucional {
+export function normalizarMarco(
+  v: unknown,
+  anterior: MarcoEducativoInstitucional | null = null,
+  fuentesValidas?: Set<string>
+): MarcoEducativoInstitucional {
   const o = esObjeto(v) ? v : {};
 
   const principiosCrudos = Array.isArray(o.principios) ? o.principios : [];
@@ -357,7 +202,8 @@ export function normalizarMarco(v: unknown, anterior: MarcoEducativoInstituciona
 
   const nombre = texto(o.nombre ?? o.titulo, anterior?.nombre || "");
   const version = texto(o.version, anterior?.version || "");
-  const emisor = textoOpcional(o.emisor).trim() || anterior?.emisor || "";
+  const emisorCrudo = textoOpcional(o.emisor).trim();
+  const emisor = textoReal(emisorCrudo) ? emisorCrudo : anterior?.emisor || "";
   const id = textoOpcional(o.id).trim() || anterior?.id || `marco_${sufijoDeterminista(nombre || "sin-nombre")}`;
 
   return {
@@ -367,15 +213,16 @@ export function normalizarMarco(v: unknown, anterior: MarcoEducativoInstituciona
     version: textoReal(version) ? version : anterior?.version ?? "",
     vigencia: normalizarVigencia(o.vigencia) ?? anterior?.vigencia ?? null,
     estado,
-    principios: fusionarLista(principiosCrudos, anterior?.principios ?? [], "principio", LIMITES_MACRO.principios),
-    afirmaciones: fusionarLista(
+    principios: fusionarListaAfirmaciones(principiosCrudos, anterior?.principios ?? [], "principio", LIMITES_MACRO.principios, fuentesValidas),
+    afirmaciones: fusionarListaAfirmaciones(
       orientacionesCrudas,
       anterior?.afirmaciones ?? [],
       "orientacion",
-      LIMITES_MACRO.orientaciones
+      LIMITES_MACRO.orientaciones,
+      fuentesValidas
     ),
     finalizado: typeof o.finalizado === "boolean" ? o.finalizado : anterior?.finalizado ?? false,
-    origenCopia: normalizarOrigenCopia(o.origenCopia) ?? anterior?.origenCopia ?? null
+    origenCopia: normalizarOrigenCopiaDocumento(o.origenCopia) ?? anterior?.origenCopia ?? null
   };
 }
 
@@ -400,7 +247,7 @@ export function seccionMacroCompleta(
 ): boolean {
   switch (s) {
     case "identidad":
-      return textoReal(m.nombre) && textoReal(m.version) && Boolean(m.emisor && m.emisor.trim());
+      return textoReal(m.nombre) && textoReal(m.version) && Boolean(m.emisor && textoReal(m.emisor));
     case "principios":
       return m.principios.length > 0;
     case "orientaciones":
@@ -424,8 +271,12 @@ export function resumenSeccionMacro(
   switch (s) {
     case "identidad": {
       const partes = [
-        textoReal(m.version) ? `v. ${m.version}` : null,
-        m.emisor && m.emisor.trim() ? m.emisor : null,
+        textoReal(m.version)
+          ? /^v\.?\s*/i.test(m.version.trim())
+            ? m.version.trim()
+            : `v. ${m.version.trim()}`
+          : null,
+        m.emisor && textoReal(m.emisor) ? m.emisor : null,
         ETIQUETA_ESTADO_MARCO[m.estado]
       ].filter(Boolean);
       return textoReal(m.nombre) ? partes.join(" · ") || "Sin datos todavía" : "Sin nombre todavía";
@@ -440,7 +291,7 @@ export function resumenSeccionMacro(
       const n = m.afirmaciones.length;
       const pend = m.afirmaciones.filter((a) => a.estado === "sin_confirmar").length;
       if (!n) return "Sin orientaciones";
-      return `${n} orientación${n === 1 ? "" : "es"}${pend ? ` · ${pend} sin confirmar` : ""}`;
+      return `${n} ${n === 1 ? "orientación" : "orientaciones"}${pend ? ` · ${pend} sin confirmar` : ""}`;
     }
     case "fuentes": {
       if (nFuentes <= 0) return "Opcional · sin fuentes";
@@ -515,45 +366,12 @@ function esSeccionMacro(v: unknown): v is SeccionMacro {
 export function parsearRespuestaMacro(
   crudo: string,
   anterior: MarcoEducativoInstitucional | null = null,
-  meta?: { fin?: string | null; error?: string | null }
+  meta?: { fin?: string | null; error?: string | null },
+  fuentesDisponibles?: string[]
 ): ResultadoParseoMacro {
-  const fin = meta?.fin ?? null;
-
-  if (!crudo || !crudo.trim()) {
-    return {
-      ok: false,
-      motivo: meta?.error
-        ? `El asistente reportó un error: ${meta.error}`
-        : fin === "length"
-          ? "El asistente agotó el presupuesto de tokens antes de escribir nada. Pide un alcance más pequeño."
-          : "La IA devolvió una respuesta vacía. Vuelve a intentarlo."
-    };
-  }
-
-  const aislado = aislarObjeto(crudo);
-  let datos: unknown;
-  try {
-    datos = JSON.parse(aislado);
-  } catch {
-    const arreglado = repararJSON(aislado);
-    if (arreglado === null) {
-      return {
-        ok: false,
-        motivo:
-          `La respuesta llegó incompleta o con JSON inválido${fin ? ` (finish_reason: ${fin})` : ""}. ` +
-          "Reintenta; si se repite, pide una modificación más acotada."
-      };
-    }
-    try {
-      datos = JSON.parse(arreglado);
-    } catch {
-      return { ok: false, motivo: "La IA devolvió un JSON que no se pudo interpretar. Reintenta." };
-    }
-  }
-
-  if (!esObjeto(datos)) {
-    return { ok: false, motivo: "La IA devolvió un JSON que no es un objeto." };
-  }
+  const parseo = parsearObjetoIA(crudo, meta);
+  if (!parseo.ok) return parseo;
+  const datos = parseo.datos;
 
   const mensaje = textoOpcional(datos.mensaje).trim() || "Listo.";
   const sugerencias = lista(datos.sugerencias, SUGERENCIAS_MAX);
@@ -567,8 +385,12 @@ export function parsearRespuestaMacro(
     return { ok: true, borrador: false, mensaje, sugerencias, intencion, seccionActiva };
   }
 
-  const marco = normalizarMarco(borradorCrudo, anterior);
   const fuentes = normalizarFuentes(borradorCrudo.fuentes);
+  const fuentesValidas =
+    fuentesDisponibles !== undefined
+      ? new Set([...fuentesDisponibles, ...fuentes.map((f) => f.id)])
+      : undefined;
+  const marco = normalizarMarco(borradorCrudo, anterior, fuentesValidas);
 
   // Guardia: un marco vacío es peor que no tenerlo. Si el modelo dijo que
   // generaba pero no trajo sustancia, conservamos lo que había.

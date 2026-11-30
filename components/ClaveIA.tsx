@@ -4,6 +4,7 @@ import { useState } from "react";
 
 import { Icono } from "@/components/Icono";
 import { leerClaveSesion } from "@/lib/clave";
+import { normalizarClave } from "@/lib/errores";
 
 /**
  * Clave de IA aportada por el docente (BYOK). La clave vive solo en la
@@ -17,7 +18,7 @@ export function ClaveIAPanel({
 }: {
   /** true si ya hay una clave guardada para esta sesión. */
   hayClave: boolean;
-  onGuardar: (clave: string) => void;
+  onGuardar: (clave: string) => boolean | void;
   onBorrar: () => void;
 }) {
   const [valor, setValor] = useState("");
@@ -52,11 +53,16 @@ export function ClaveIAPanel({
   }
 
   function guardar() {
-    if (!valor.trim()) {
-      setResultado("Escribe tu clave antes de guardarla.");
+    const limpia = normalizarClave(valor);
+    if (!limpia) {
+      setResultado("Escribe una clave válida antes de guardarla.");
       return;
     }
-    onGuardar(valor.trim());
+    const ok = onGuardar(limpia);
+    if (ok === false) {
+      setResultado("No se pudo guardar la clave ingresada.");
+      return;
+    }
     setValor("");
     setResultado("Clave guardada para esta sesión.");
   }
@@ -97,7 +103,7 @@ export function ClaveIAPanel({
             placeholder={hayClave ? "•••••••• (ya hay una guardada)" : "sk-…"}
             autoComplete="off"
             spellCheck={false}
-            className="w-full rounded-lg border border-black/10 bg-white px-3 py-1.5 font-mono text-[12px] focus:border-black/25 focus:outline-none"
+            className="w-full rounded-lg border border-black/15 bg-white px-3 py-1.5 font-mono text-[12px] placeholder:text-black/55 focus-visible:border-terracotta focus-visible:ring-2 focus-visible:ring-terracotta/25"
           />
         </label>
         <button
@@ -112,7 +118,7 @@ export function ClaveIAPanel({
         <button
           type="button"
           onClick={guardar}
-          className="inline-flex items-center gap-1.5 rounded-full bg-terracotta px-3 py-1.5 text-xs font-medium text-white hover:bg-redwood"
+          className="inline-flex items-center gap-1.5 rounded-full bg-terracotta px-3 py-1.5 text-xs font-medium text-papel hover:bg-redwood"
         >
           Guardar
         </button>

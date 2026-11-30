@@ -238,8 +238,10 @@ export type ProyectoCurricular = {
   brandKits: BrandKit[];
   /** Diseños de documento de la Fase 2, uno por documento curricular. */
   disenos: DisenoDocumento[];
-  /** Identidad institucional compartida para los documentos finales. */
+  /** Identidad institucional compartida por defecto para los documentos finales. */
   identidadInstitucional?: IdentidadInstitucional;
+  /** Identidades institucionales específicas por Marco (para proyectos multi-institución). */
+  identidadesPorMarco?: Record<string, IdentidadInstitucional>;
   /** Configuraciones formales por documento (identidad, control, firmas y pie). */
   configuracionesFormales?: ConfigDocumentoFormal[];
 };
@@ -549,9 +551,15 @@ function tieneActividad(proyecto: ProyectoCurricular, id: string, contextoId?: s
 function tieneNodo(proyecto: ProyectoCurricular, nodo: NodoCurricular): boolean {
   switch (nodo.tipo) {
     case "principio_marco":
-      return proyecto.marcos.some((m) => m.principios.some((a) => a.id === nodo.id));
+      return proyecto.marcos.some(
+        (m) => (!nodo.contextoId || m.id === nodo.contextoId) && m.principios.some((a) => a.id === nodo.id)
+      );
     case "resultado_programa":
-      return proyecto.programas.some((p) => p.resultadosPrograma.some((a) => a.id === nodo.id));
+      return proyecto.programas.some(
+        (p) =>
+          (!nodo.contextoId || p.id === nodo.contextoId) &&
+          p.resultadosPrograma.some((a) => a.id === nodo.id)
+      );
     case "ra_micro":
       return tieneRa(proyecto, nodo.id, nodo.contextoId);
     case "actividad_evaluacion":
@@ -596,7 +604,18 @@ function idsUnicos(ids: string[]): boolean {
   return ids.every((id) => Boolean(id.trim())) && new Set(ids).size === ids.length;
 }
 
-function idsDelProyecto(proyecto: ProyectoCurricular): string[] {
+export function idLibreDesdeConjunto(ocupados: Set<string>, base: string): string {
+  let id = base;
+  let n = 2;
+  while (ocupados.has(id)) {
+    id = `${base}_${n}`;
+    n++;
+  }
+  ocupados.add(id);
+  return id;
+}
+
+export function idsDelProyecto(proyecto: ProyectoCurricular): string[] {
   return [
     ...proyecto.marcos.flatMap((m) => [m.id, ...m.principios.map((a) => a.id), ...m.afirmaciones.map((a) => a.id)]),
     ...proyecto.programas.flatMap((p) => [
@@ -722,6 +741,9 @@ function esProyectoCurricular(valor: unknown): valor is ProyectoCurricular {
       (!Array.isArray(valor.disenos) || !valor.disenos.every(esDisenoDocumento))) ||
     (valor.identidadInstitucional !== undefined &&
       !esIdentidadInstitucional(valor.identidadInstitucional)) ||
+    (valor.identidadesPorMarco !== undefined &&
+      (!esRegistro(valor.identidadesPorMarco) ||
+        !Object.values(valor.identidadesPorMarco).every(esIdentidadInstitucional))) ||
     (valor.configuracionesFormales !== undefined &&
       (!Array.isArray(valor.configuracionesFormales) ||
         !valor.configuracionesFormales.every(esConfigDocumentoFormal)))
@@ -737,6 +759,12 @@ function esProyectoCurricular(valor: unknown): valor is ProyectoCurricular {
 
   const programas = new Set(proyecto.programas.map((p) => p.id));
   const marcos = new Set(proyecto.marcos.map((m) => m.id));
+  if (
+    proyecto.identidadesPorMarco &&
+    Object.keys(proyecto.identidadesPorMarco).some((mId) => !marcos.has(mId))
+  ) {
+    return false;
+  }
   if (proyecto.asignaturas.some((a) => a.programaId !== null && !programas.has(a.programaId))) return false;
   if (
     proyecto.vinculosProgramaMarco.some(

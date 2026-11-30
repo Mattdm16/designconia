@@ -10,15 +10,19 @@
  * mostrar, abrir y persistir.
  */
 
-import { folioNuevo } from "./schema.ts";
-import type {
-  AfirmacionCurricular,
-  Asignatura,
-  MarcoEducativoInstitucional,
-  OrigenCopiaDocumento,
-  ProgramaAcademico,
-  ProyectoCurricular
+import { coincideConCandidata, folioNuevo, SIN_PRERREQUISITOS } from "./schema.ts";
+import {
+  esEstadoGuardadoV3,
+  idLibreDesdeConjunto,
+  idsDelProyecto,
+  podarAlineacionesHuerfanas,
+  type AfirmacionCurricular,
+  type Asignatura,
+  type EstadoGuardadoV3,
+  type OrigenCopiaDocumento,
+  type ProyectoCurricular
 } from "./proyecto.ts";
+import { claveSinTildes, clonarJson, fnv1a32 } from "./utilidades.ts";
 
 export type NivelCatalogo = "macro" | "meso" | "micro";
 
@@ -69,12 +73,7 @@ export function catalogar(proyecto: ProyectoCurricular): ItemCatalogo[] {
 
 /** Normaliza para buscar sin importar tildes, mayúsculas ni espacios. */
 export function normalizarBusqueda(v: string): string {
-  return v
-    .normalize("NFD")
-    .replace(/[\u0300-\u036f]/g, "")
-    .toLowerCase()
-    .replace(/\s+/g, " ")
-    .trim();
+  return claveSinTildes(v);
 }
 
 /**
@@ -90,55 +89,21 @@ export function buscarCatalogo(items: ItemCatalogo[], consulta: string): ItemCat
   );
 }
 
-/** Hash FNV-1a corto, como en el resto de módulos puros del proyecto. */
-function hashCorto(semilla: string): string {
-  let hash = 0x811c9dc5;
-  for (let i = 0; i < semilla.length; i++) hash = Math.imul(hash ^ semilla.charCodeAt(i), 0x01000193);
-  return (hash >>> 0).toString(36).padStart(7, "0");
-}
-
 function idNuevo(prefijo: string): string {
-  return `${prefijo}_${hashCorto(`${Date.now()}:${Math.random()}:${prefijo}`)}`;
-}
-
-function clonar<T>(valor: T): T {
-  return JSON.parse(JSON.stringify(valor)) as T;
-}
-
-function idLibre(ocupados: Set<string>, base: string): string {
-  let id = base;
-  let n = 2;
-  while (ocupados.has(id)) {
-    id = `${base}_${n}`;
-    n++;
-  }
-  ocupados.add(id);
-  return id;
+  return `${prefijo}_${fnv1a32(`${Date.now()}:${Math.random()}:${prefijo}`)}`;
 }
 
 /** Todos los ids del proyecto, para no colisionar al duplicar. */
 function idsOcupados(proyecto: ProyectoCurricular): Set<string> {
-  const ids = new Set<string>([proyecto.id]);
-  for (const m of proyecto.marcos) {
-    ids.add(m.id);
-    for (const a of [...m.principios, ...m.afirmaciones]) ids.add(a.id);
-  }
-  for (const p of proyecto.programas) {
-    ids.add(p.id);
-    for (const a of [...p.perfilIngreso, ...p.perfilEgreso, ...p.resultadosPrograma]) ids.add(a.id);
-  }
+  const ids = new Set<string>([proyecto.id, ...idsDelProyecto(proyecto)]);
   for (const a of proyecto.asignaturas) {
-    ids.add(a.id);
-    for (const u of a.microcurriculo.contenido.unidades) {
-      for (const ra of u.resultadosAprendizaje) ids.add(ra.id);
+    for (const u of a.microcurriculo.contenido.unidades ?? []) {
+      for (const ra of u.resultadosAprendizaje ?? []) ids.add(ra.id);
     }
-    for (const c of a.microcurriculo.evaluacion.cortes) {
-      for (const act of c.actividades) ids.add(act.id);
+    for (const c of a.microcurriculo.evaluacion.cortes ?? []) {
+      for (const act of c.actividades ?? []) ids.add(act.id);
     }
   }
-  for (const f of proyecto.fuentesCurriculares) ids.add(f.id);
-  for (const v of proyecto.vinculosProgramaMarco) ids.add(v.id);
-  for (const a of proyecto.alineaciones) ids.add(a.id);
   return ids;
 }
 
@@ -147,7 +112,7 @@ function clonarAfirmaciones(
   items: AfirmacionCurricular[],
   ocupados: Set<string>
 ): AfirmacionCurricular[] {
-  return clonar(items).map((a) => ({ ...a, id: idLibre(ocupados, `${a.id}_copia`) }));
+  return clonarJson(items).map((a) => ({ ...a, id: idLibreDesdeConjunto(ocupados, `${a.id}_copia`) }));
 }
 
 export type ResultadoDuplicado =
@@ -165,15 +130,15 @@ export function duplicarDocumento(
   nivel: NivelCatalogo,
   id: string
 ): ResultadoDuplicado {
-  const proyecto = clonar(base);
+  const proyecto = clonarJson(base);
   const ocupados = idsOcupados(proyecto);
 
   if (nivel === "macro") {
     const original = proyecto.marcos.find((m) => m.id === id);
     if (!original) return { ok: false, motivo: "El marco ya no existe." };
-    const nuevoId = idLibre(ocupados, idNuevo("marco"));
+    const nuevoId = idLibreDesdeConjunto(ocupados, idNuevo("marco"));
     proyecto.marcos.push({
-      ...clonar(original),
+      ...clonarJson(original),
       id: nuevoId,
       nombre: original.nombre ? `${original.nombre} (copia)` : "Marco (copia)",
       principios: clonarAfirmaciones(original.principios, ocupados),
@@ -187,9 +152,9 @@ export function duplicarDocumento(
   if (nivel === "meso") {
     const original = proyecto.programas.find((p) => p.id === id);
     if (!original) return { ok: false, motivo: "El programa ya no existe." };
-    const nuevoId = idLibre(ocupados, idNuevo("programa"));
+    const nuevoId = idLibreDesdeConjunto(ocupados, idNuevo("programa"));
     proyecto.programas.push({
-      ...clonar(original),
+      ...clonarJson(original),
       id: nuevoId,
       nombre: original.nombre ? `${original.nombre} (copia)` : "Programa (copia)",
       codigo: undefined,
@@ -204,20 +169,20 @@ export function duplicarDocumento(
 
   const original = proyecto.asignaturas.find((a) => a.id === id);
   if (!original) return { ok: false, motivo: "La asignatura ya no existe." };
-  const micro = clonar(original.microcurriculo);
+  const micro = clonarJson(original.microcurriculo);
   // Remapea RA y actividades para que la trazabilidad de la copia sea suya.
   const mapaRa = new Map<string, string>();
-  for (const u of micro.contenido.unidades) {
-    for (const ra of u.resultadosAprendizaje) {
-      const nuevo = idLibre(ocupados, `${ra.id}_copia`);
+  for (const u of micro.contenido.unidades ?? []) {
+    for (const ra of u.resultadosAprendizaje ?? []) {
+      const nuevo = idLibreDesdeConjunto(ocupados, `${ra.id}_copia`);
       mapaRa.set(ra.id, nuevo);
       ra.id = nuevo;
     }
   }
-  for (const c of micro.evaluacion.cortes) {
-    for (const a of c.actividades) {
-      a.id = idLibre(ocupados, `${a.id}_copia`);
-      a.mideIds = a.mideIds.filter((v) => mapaRa.has(v)).map((v) => mapaRa.get(v) as string);
+  for (const c of micro.evaluacion.cortes ?? []) {
+    for (const a of c.actividades ?? []) {
+      a.id = idLibreDesdeConjunto(ocupados, `${a.id}_copia`);
+      a.mideIds = (a.mideIds ?? []).filter((v) => mapaRa.has(v)).map((v) => mapaRa.get(v) as string);
     }
   }
   const nombreBase =
@@ -228,7 +193,7 @@ export function duplicarDocumento(
   micro.ident.codigo = "";
   micro.folio = folioNuevo();
   const asignatura: Asignatura = {
-    id: idLibre(ocupados, idNuevo("asignatura")),
+    id: idLibreDesdeConjunto(ocupados, idNuevo("asignatura")),
     programaId: original.programaId,
     microcurriculo: micro,
     finalizado: false,
@@ -252,7 +217,7 @@ export function marcarFinalizado(
   id: string,
   valor: boolean
 ): ResultadoFinalizado {
-  const proyecto = clonar(base);
+  const proyecto = clonarJson(base);
   if (nivel === "macro") {
     const doc = proyecto.marcos.find((m) => m.id === id);
     if (!doc) return { ok: false, motivo: "El marco ya no existe." };
@@ -269,4 +234,89 @@ export function marcarFinalizado(
   if (!doc) return { ok: false, motivo: "La asignatura ya no existe." };
   doc.finalizado = valor;
   return { ok: true, proyecto };
+}
+
+export type ResultadoEliminacion =
+  | { ok: true; estado: EstadoGuardadoV3; nombre: string }
+  | { ok: false; motivo: string };
+
+/**
+ * Elimina un único documento del proyecto (Marco, Programa o Asignatura)
+ * podando vínculos, alineaciones huérfanas, configuración formal y su hilo de
+ * conversación, y reubicando `seleccion` si apuntaba al documento borrado.
+ */
+export function eliminarDocumentoDelEstado(
+  base: EstadoGuardadoV3,
+  nivel: NivelCatalogo,
+  id: string
+): ResultadoEliminacion {
+  if (!esEstadoGuardadoV3(base)) return { ok: false, motivo: "El estado del proyecto no es válido." };
+  const estado = clonarJson(base);
+  const p = estado.proyecto;
+  let nombre = "";
+
+  if (nivel === "macro") {
+    const objetivo = p.marcos.find((m) => m.id === id);
+    if (!objetivo) return { ok: false, motivo: "El marco ya no existe." };
+    nombre = objetivo.nombre.trim() || "Marco sin nombre";
+    p.marcos = p.marcos.filter((m) => m.id !== id);
+    p.vinculosProgramaMarco = p.vinculosProgramaMarco.filter((v) => v.marcoId !== id);
+    if (p.identidadesPorMarco) {
+      delete p.identidadesPorMarco[id];
+    }
+  } else if (nivel === "meso") {
+    const objetivo = p.programas.find((x) => x.id === id);
+    if (!objetivo) return { ok: false, motivo: "El programa ya no existe." };
+    nombre = objetivo.nombre.trim() || "Programa sin nombre";
+    p.programas = p.programas.filter((x) => x.id !== id);
+    p.vinculosProgramaMarco = p.vinculosProgramaMarco.filter((v) => v.programaId !== id);
+    p.asignaturas = p.asignaturas.map((a) => (a.programaId === id ? { ...a, programaId: null } : a));
+  } else {
+    const objetivo = p.asignaturas.find((a) => a.id === id);
+    if (!objetivo) return { ok: false, motivo: "La asignatura ya no existe." };
+    nombre = objetivo.microcurriculo.ident.asignatura.trim() || "Asignatura sin nombre";
+    const candidataEliminada = {
+      id: objetivo.id,
+      nombre: objetivo.microcurriculo.ident.asignatura,
+      codigo: objetivo.microcurriculo.ident.codigo,
+      semestre: objetivo.microcurriculo.ident.semestre,
+      programaId: objetivo.programaId
+    };
+    p.asignaturas = p.asignaturas
+      .filter((a) => a.id !== id)
+      .map((a) => {
+        const prev = a.microcurriculo.ident.prerrequisitos;
+        const limpios = prev.filter((req) => !coincideConCandidata(req, candidataEliminada));
+        if (limpios.length === prev.length) return a;
+        return {
+          ...a,
+          microcurriculo: {
+            ...a.microcurriculo,
+            ident: {
+              ...a.microcurriculo.ident,
+              prerrequisitos: limpios.length > 0 ? limpios : [SIN_PRERREQUISITOS]
+            }
+          }
+        };
+      });
+  }
+
+  p.alineaciones = podarAlineacionesHuerfanas(p);
+  if (p.configuracionesFormales) {
+    p.configuracionesFormales = p.configuracionesFormales.filter(
+      (c) => !(c.nivel === nivel && c.documentoId === id)
+    );
+  }
+  if (p.disenos) {
+    p.disenos = p.disenos.filter((d) => !(d.nivel === nivel && d.documentoId === id));
+  }
+  delete estado.conversaciones[`${nivel}:${id}`];
+
+  if (estado.seleccion.modulo === nivel && estado.seleccion.documentoId === id) {
+    delete estado.conversaciones.inicio;
+    estado.seleccion = { modulo: "inicio", documentoId: null };
+  }
+
+  if (!esEstadoGuardadoV3(estado)) return { ok: false, motivo: "No se pudo reajustar el proyecto." };
+  return { ok: true, estado, nombre };
 }

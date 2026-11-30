@@ -322,6 +322,32 @@ caso("dos marcos con el mismo nombre no colisionan", () => {
   assert(new Set(ids).size === 2, "ids únicos");
 });
 
+caso("eliminar una fuente citada poda citas colgadas sin invalidar el estado V3", () => {
+  const macro = crearMarco("Marco con citas");
+  macro.principios = [
+    {
+      id: "prin-1",
+      texto: "Principio respaldado",
+      origen: "documento",
+      estado: "contrastado_con_fuente",
+      citas: [{ fuenteId: "f-citada", localizador: "cap. 1" }]
+    }
+  ];
+  const creado = aplicarVistaMacroV3(
+    crearEstadoGuardadoV3Vacio("p-poda"),
+    crearVista(macro, { fuentes: [{ id: "f-citada", titulo: "Ley", tipo: "lineamiento" }] }),
+    "p-poda"
+  );
+  const sinFuente = aplicarVistaMacroV3(
+    creado,
+    crearVista(creado.proyecto.marcos[0], { fuentes: [] }),
+    "p-poda"
+  );
+  assert(esEstadoGuardadoV3(sinFuente), "el estado V3 sigue válido al quitar una fuente");
+  assert(sinFuente.proyecto.marcos[0].principios[0].citas.length === 0, "poda la cita huérfana");
+  assert(sinFuente.proyecto.marcos[0].principios[0].origen === "docente", "degrada origen documento sin cita");
+});
+
 if (fallos > 0) {
   console.error(`\n${fallos}/${total} prueba(s) fallaron.`);
   process.exitCode = 1;

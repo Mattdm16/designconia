@@ -40,6 +40,14 @@ prueba("permitirPorTasa bloquea al superar el máximo en la ventana", () => {
   assert(!permitirPorTasa("test", clave, 2, 10_000), "3a bloqueada");
 });
 
+prueba("permitirPorTasa acota el almacén bajo ráfagas de claves distintas", () => {
+  for (let i = 0; i < 5100; i++) {
+    permitirPorTasa("flood", `ip-${i}`, 5, 60_000);
+  }
+  const store = (globalThis as unknown as { __designconiaTasa?: Map<string, unknown> }).__designconiaTasa;
+  assert(Boolean(store) && store!.size <= 5000, `tamaño acotado (obtenido ${store?.size ?? 0})`);
+});
+
 prueba("leerJsonAcotado acepta JSON válido y rechaza exceso en streaming", async () => {
   const okReq = new Request("http://localhost/api/chat", {
     method: "POST",

@@ -160,20 +160,32 @@ function quitarYVerificar(
   };
 }
 
-function guardarRespaldoV3Valido(almacen: AlmacenPersistencia, actual: string): boolean {
+function esErrorCuota(error: unknown): boolean {
+  if (!error || typeof error !== "object") return false;
+  const e = error as { name?: unknown; code?: unknown };
+  return (
+    e.name === "QuotaExceededError" ||
+    e.name === "NS_ERROR_DOM_QUOTA_REACHED" ||
+    e.code === 22 ||
+    e.code === 1014
+  );
+}
+
+function guardarRespaldoV3Valido(almacen: AlmacenPersistencia, actual: string): { ok: boolean; cuota: boolean } {
   const existente = leerCrudo(almacen, CLAVE_PROYECTO_V3_RESPALDO);
-  if (!existente.accesible) return false;
-  if (existente.valor === actual) return esEstadoV3Crudo(existente.valor);
+  if (!existente.accesible) return { ok: false, cuota: false };
+  if (existente.valor === actual) return { ok: esEstadoV3Crudo(existente.valor), cuota: false };
   // La clave de respaldo es rotativa, pero nunca se destruye una entrada que
   // no sea un V3 reconocido. Si el respaldo anterior es válido, puede rotarse.
-  if (existente.valor !== null && !esEstadoV3Crudo(existente.valor)) return false;
+  if (existente.valor !== null && !esEstadoV3Crudo(existente.valor)) return { ok: false, cuota: false };
 
   try {
     almacen.setItem(CLAVE_PROYECTO_V3_RESPALDO, actual);
-  } catch {
-    return false;
+  } catch (err) {
+    if (esErrorCuota(err)) return { ok: false, cuota: true };
+    return { ok: false, cuota: false };
   }
-  return verificarV3(almacen, CLAVE_PROYECTO_V3_RESPALDO, actual);
+  return { ok: verificarV3(almacen, CLAVE_PROYECTO_V3_RESPALDO, actual), cuota: false };
 }
 
 function preservarV3Corrupto(almacen: AlmacenPersistencia, actual: string): boolean {
@@ -276,24 +288,55 @@ export function guardarEstadoV3(
     return resultadoNoGuardado("temporal_conflictiva", [CLAVE_PROYECTO_V3_TEMP]);
   }
 
+  let omitirRespaldoPorCuota = false;
   if (actual.valor !== null) {
     if (esEstadoV3Crudo(actual.valor)) {
-      if (!guardarRespaldoV3Valido(almacen, actual.valor)) {
-        return resultadoNoGuardado("respaldo_no_verificable", tempExistente.valor !== null ? [CLAVE_PROYECTO_V3_TEMP] : []);
+      const respaldo = guardarRespaldoV3Valido(almacen, actual.valor);
+      if (!respaldo.ok) {
+        if (!respaldo.cuota) {
+          return resultadoNoGuardado("respaldo_no_verificable", tempExistente.valor !== null ? [CLAVE_PROYECTO_V3_TEMP] : []);
+        }
+        // Ante cuota real llena, liberamos el respaldo rotativo anterior (si es
+        // V3 válido y el canónico sigue íntegro) para evitar bloqueo permanente.
+        omitirRespaldoPorCuota = true;
+        const previo = leerCrudo(almacen, CLAVE_PROYECTO_V3_RESPALDO);
+        if (previo.accesible && previo.valor !== null && esEstadoV3Crudo(previo.valor)) {
+          quitarYVerificar(almacen, CLAVE_PROYECTO_V3_RESPALDO);
+        }
       }
     } else if (!preservarV3Corrupto(almacen, actual.valor)) {
       return resultadoNoGuardado("recuperacion_conflictiva", tempExistente.valor !== null ? [CLAVE_PROYECTO_V3_TEMP] : []);
     }
   }
 
-  if (!stagingYaCoincide) {
+  let usoStaging = !omitirRespaldoPorCuota;
+  if (usoStaging && !stagingYaCoincide) {
     try {
       almacen.setItem(CLAVE_PROYECTO_V3_TEMP, serializado);
-    } catch {
-      const temp = leerCrudo(almacen, CLAVE_PROYECTO_V3_TEMP);
-      return resultadoNoGuardado("escritura_temporal", !temp.accesible || temp.valor !== null ? [CLAVE_PROYECTO_V3_TEMP] : []);
+    } catch (err) {
+      if (esErrorCuota(err) && actual.valor !== null && esEstadoV3Crudo(actual.valor)) {
+        // Sin cuota para mantener dos copias completas en simultáneo: liberamos el
+        // respaldo rotativo válido e intentamos staging con 2 copias.
+        const previo = leerCrudo(almacen, CLAVE_PROYECTO_V3_RESPALDO);
+        if (previo.accesible && previo.valor !== null && esEstadoV3Crudo(previo.valor)) {
+          quitarYVerificar(almacen, CLAVE_PROYECTO_V3_RESPALDO);
+        }
+        try {
+          almacen.setItem(CLAVE_PROYECTO_V3_TEMP, serializado);
+        } catch (err2) {
+          if (esErrorCuota(err2) && tempExistente.valor === null) {
+            usoStaging = false;
+          } else {
+            const temp = leerCrudo(almacen, CLAVE_PROYECTO_V3_TEMP);
+            return resultadoNoGuardado("escritura_temporal", !temp.accesible || temp.valor !== null ? [CLAVE_PROYECTO_V3_TEMP] : []);
+          }
+        }
+      } else {
+        const temp = leerCrudo(almacen, CLAVE_PROYECTO_V3_TEMP);
+        return resultadoNoGuardado("escritura_temporal", !temp.accesible || temp.valor !== null ? [CLAVE_PROYECTO_V3_TEMP] : []);
+      }
     }
-    if (!verificarV3(almacen, CLAVE_PROYECTO_V3_TEMP, serializado)) {
+    if (usoStaging && !verificarV3(almacen, CLAVE_PROYECTO_V3_TEMP, serializado)) {
       return resultadoNoGuardado("verificacion_temporal", [CLAVE_PROYECTO_V3_TEMP]);
     }
   }

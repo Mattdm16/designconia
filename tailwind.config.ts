@@ -19,13 +19,13 @@ const config: Config = {
       colors: {
         /** Fondo de la sala. Claro: duna cálida; oscuro: café casi negro. */
         seedling: conAlfa("--fondo"),
-        sow: "#392525",
+        sow: conAlfa("--sow"),
         redwood: "#6B3226",
-        rainfall: "#728B83",
+        rainfall: conAlfa("--rainfall"),
         sprout: "#E3EB90",
         mist: "#B6B7A5",
         foliage: "#3E4734",
-        terracotta: "#B25D3E",
+        terracotta: conAlfa("--terracotta"),
         pebble: "#7E7B62",
         /** Tarjetas flotantes. Claro: crema; oscuro: café panel. */
         crema: conAlfa("--superficie"),
@@ -36,9 +36,9 @@ const config: Config = {
         tinta: "#211D19",
         /** Texto claro sobre Sow/Terracotta/Mora: fijo en ambos temas. */
         papel: "#F6F1E5",
-        /** Fondo de cabeceras de fase: separa Inicio / Desarrollo / Cierre sin competir con Terracotta. */
-        arena: "#EFE7D6",
-        /** Identifica el agente de evaluación activo. Nunca actúa. */
+        /** Fondo de cabeceras de fase y burbujas suaves: adaptado por tema. */
+        arena: conAlfa("--arena"),
+        /** Identifica el agente/sugerencia sin verificar. Nunca decora. */
         mora: "#6B4A6E"
       },
       fontFamily: {
@@ -48,9 +48,9 @@ const config: Config = {
         mono: ['ui-monospace', '"SF Mono"', "Menlo", "Consolas", "monospace"]
       },
       boxShadow: {
-        tarjeta: "0 18px 45px -22px rgba(107,50,38,0.45)",
-        burbuja: "0 24px 55px -24px rgba(57,37,37,0.55)",
-        lienzo: "0 24px 55px -26px rgba(107,50,38,0.5)"
+        tarjeta: "var(--sombra-tarjeta)",
+        burbuja: "var(--sombra-burbuja)",
+        lienzo: "var(--sombra-lienzo)"
       }
     }
   },

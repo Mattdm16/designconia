@@ -31,9 +31,9 @@ panel: el docente entra con su correo (enlace mágico, sin contraseña) y puede
 
 ## 3. Reglas de uso para el piloto
 
-- **Antes de bajar**, descarga una copia JSON con el botón **«Respaldo»** del
-  encabezado: bajar reemplaza el proyecto actual.
-- La primera subida crea la fila; las siguientes la reemplazan.
+- **Antes de bajar**, descarga una copia JSON desde **Proyecto → Respaldo**: bajar reemplaza el proyecto actual.
+- **Control de conflictos y límite:** la subida valida el límite de 10 MB antes de enviar y comprueba si existe una copia más reciente guardada desde otro navegador antes de sobrescribir.
+- La primera subida crea la fila; las siguientes la reemplazan actualizando automáticamente `actualizado_en`.
 - El plan Free pausa proyectos sin actividad de base de datos durante 7 días;
   se reactivan desde el panel de Supabase (datos intactos). Para un docente que
   la use cada semana no debería pausarse.

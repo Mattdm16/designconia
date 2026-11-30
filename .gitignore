@@ -11,5 +11,10 @@ dist
 .impeccable/review
 .impeccable/build
 .impeccable/mocks
+.impeccable/critique
+# Carpetas y archivos locales de pruebas QA
+prueba-final-e2e/
+prueba-final-100-ia/
+syllabus-prueba-ciencia-datos-2026.pdf
 # Generado por `npm run postinstall` desde pdfjs-dist; no se versiona.
 public/pdf.worker.min.mjs

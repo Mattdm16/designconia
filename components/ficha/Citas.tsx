@@ -1,6 +1,6 @@
 "use client";
 
-import { useState } from "react";
+import { useEffect, useState } from "react";
 
 import { Icono } from "@/components/Icono";
 import { Area, BotonMini, Campo, Rotulo } from "@/components/ficha/Campos";
@@ -57,6 +57,47 @@ function CitaFila({
   onChange: (c: CitaFuenteCurricular) => void;
   onQuitar: () => void;
 }) {
+  const [borrador, setBorrador] = useState({
+    localizador: cita.localizador ?? "",
+    seccion: cita.seccion ?? "",
+    pagina: cita.pagina === undefined ? "" : String(cita.pagina)
+  });
+
+  useEffect(() => {
+    setBorrador({
+      localizador: cita.localizador ?? "",
+      seccion: cita.seccion ?? "",
+      pagina: cita.pagina === undefined ? "" : String(cita.pagina)
+    });
+  }, [cita.localizador, cita.seccion, cita.pagina]);
+
+  const actualizarCampos = (parche: Partial<typeof borrador>) => {
+    const next = { ...borrador, ...parche };
+    setBorrador(next);
+    const loc = next.localizador.trim();
+    const sec = next.seccion.trim();
+    const pag = next.pagina.trim();
+    if (!loc && !sec && !pag) return;
+    onChange({
+      fuenteId: cita.fuenteId,
+      ...(loc ? { localizador: loc } : {}),
+      ...(sec ? { seccion: sec } : {}),
+      ...(pag ? { pagina: pag } : {})
+    });
+  };
+
+  const vaciaTemporalmente =
+    !borrador.localizador.trim() && !borrador.seccion.trim() && !borrador.pagina.trim();
+
+  const restaurarSiVacia = () => {
+    if (!vaciaTemporalmente) return;
+    setBorrador({
+      localizador: cita.localizador ?? "",
+      seccion: cita.seccion ?? "",
+      pagina: cita.pagina === undefined ? "" : String(cita.pagina)
+    });
+  };
+
   return (
     <li className="rounded-lg border border-black/[0.06] p-2">
       <div className="flex items-center gap-1">
@@ -66,7 +107,7 @@ function CitaFila({
             value={cita.fuenteId}
             onChange={(e) => onChange({ ...cita, fuenteId: e.target.value })}
             aria-label={`Fuente de la cita ${indice + 1}`}
-            className="w-full rounded-lg bg-black/[0.04] px-2 py-1 text-[12px] focus:outline-none"
+            className="w-full rounded-lg border border-black/10 bg-black/[0.04] px-2 py-1 text-[12px] focus-visible:border-terracotta focus-visible:ring-2 focus-visible:ring-terracotta/25"
           >
             {fuentes.map((f) => (
               <option key={f.id} value={f.id}>
@@ -81,34 +122,39 @@ function CitaFila({
           disabled={bloqueoQuitar !== null}
           title={bloqueoQuitar ?? `Quitar cita ${indice + 1}`}
           aria-label={`Quitar cita ${indice + 1}`}
-          className="shrink-0 rounded-full p-1 text-black/25 hover:text-terracotta disabled:opacity-40 disabled:hover:text-black/25"
+          className="inline-flex h-7 w-7 shrink-0 items-center justify-center rounded-full text-black/55 hover:bg-black/[0.05] hover:text-terracotta disabled:opacity-40 disabled:hover:bg-transparent disabled:hover:text-black/55"
         >
-          <Icono nombre="papelera" className="h-3 w-3" />
+          <Icono nombre="papelera" className="h-3.5 w-3.5" />
         </button>
       </div>
-      <div className="mt-1 grid gap-1 sm:grid-cols-3">
+      <div className="mt-1 grid gap-1 sm:grid-cols-3" onBlur={restaurarSiVacia}>
         <Campo
-          valor={cita.localizador ?? ""}
-          onChange={(localizador) => onChange({ ...cita, localizador: localizador || undefined })}
+          valor={borrador.localizador}
+          onChange={(localizador) => actualizarCampos({ localizador })}
           label={`Localizador de la cita ${indice + 1}`}
           placeholder="Cap. 3, art. 12…"
           className="text-[11.5px]"
         />
         <Campo
-          valor={cita.seccion ?? ""}
-          onChange={(seccion) => onChange({ ...cita, seccion: seccion || undefined })}
+          valor={borrador.seccion}
+          onChange={(seccion) => actualizarCampos({ seccion })}
           label={`Sección de la cita ${indice + 1}`}
           placeholder="Sección (opcional)"
           className="text-[11.5px]"
         />
         <Campo
-          valor={cita.pagina === undefined ? "" : String(cita.pagina)}
-          onChange={(pagina) => onChange({ ...cita, pagina: pagina || undefined })}
+          valor={borrador.pagina}
+          onChange={(pagina) => actualizarCampos({ pagina })}
           label={`Página de la cita ${indice + 1}`}
           placeholder="Página (opcional)"
           className="font-mono text-[11.5px]"
         />
       </div>
+      {vaciaTemporalmente && (
+        <p className="mt-1 text-[10.5px] text-terracotta">
+          La cita necesita al menos localizador, sección o página (si lo dejas vacío se conserva el valor anterior).
+        </p>
+      )}
     </li>
   );
 }
@@ -148,10 +194,10 @@ export function CitaEditor({
     <div className="mt-1.5">
       <Rotulo>Respaldo en fuentes</Rotulo>
       {citas.length === 0 && !borrador && (
-        <p className="mt-1 text-[11.5px] text-black/45">
+        <p className="mt-1 text-[11.5px] text-black/65">
           {exigeRespaldo
-            ? "Esta afirmación exige respaldo: agregá una cita que apunte a un lugar del documento."
-            : "Sin citas. Si la marcás como documento o contrastada, vas a necesitar una."}
+            ? "Esta afirmación exige respaldo: agrega una cita que apunte a un lugar del documento."
+            : "Sin citas. Si la marcas como documento o contrastada, necesitarás una."}
         </p>
       )}
       {citas.length > 0 && (
@@ -164,7 +210,7 @@ export function CitaEditor({
               indice={i}
               bloqueoQuitar={
                 exigeRespaldo && citas.length === 1
-                  ? "Es la única cita que respalda esta afirmación: cambiá su origen o estado antes de quitarla"
+                  ? "Es la única cita que respalda esta afirmación: cambia su origen o estado antes de quitarla"
                   : null
               }
               onChange={(nueva) => {
@@ -186,7 +232,7 @@ export function CitaEditor({
               value={borrador.fuenteId}
               onChange={(e) => setBorrador({ ...borrador, fuenteId: e.target.value })}
               aria-label="Fuente de la cita nueva"
-              className="w-full rounded-lg bg-black/[0.04] px-2 py-1 text-[12px] focus:outline-none"
+              className="w-full rounded-lg border border-black/10 bg-black/[0.04] px-2 py-1 text-[12px] focus-visible:border-terracotta focus-visible:ring-2 focus-visible:ring-terracotta/25"
             >
               {fuentes.map((f) => (
                 <option key={f.id} value={f.id}>
@@ -229,14 +275,14 @@ export function CitaEditor({
             >
               Guardar cita
             </BotonMini>
-            <BotonMini icono="deshacer" onClick={() => setBorrador(null)}>
+            <BotonMini icono="cerrar" onClick={() => setBorrador(null)}>
               Descartar
             </BotonMini>
           </div>
         </div>
       ) : fuentes.length === 0 ? (
-        <p className="mt-1 text-[11.5px] text-black/45">
-          No hay fuentes registradas. Registrá el documento en la sección de fuentes para poder citarlo.
+        <p className="mt-1 text-[11.5px] text-black/65">
+          No hay fuentes registradas. Registra el documento en la sección de fuentes para poder citarlo.
         </p>
       ) : (
         <div className="mt-1">
@@ -295,16 +341,22 @@ export function AfirmacionEditor({
   const confirmada = afirmacion.estado !== "sin_confirmar";
   const exigeRespaldo = afirmacion.origen === "documento" || afirmacion.estado === "contrastado_con_fuente";
   const insignia =
-    afirmacion.origen === "sugerencia_IA" && afirmacion.estado === "sin_confirmar" ? (
-      <span className="shrink-0 rounded-full bg-mora px-2 py-0.5 text-[10px] font-semibold text-white">
-        Sugerencia de IA
-      </span>
+    afirmacion.estado === "sin_confirmar" ? (
+      afirmacion.origen === "sugerencia_IA" ? (
+        <span className="shrink-0 rounded-full bg-mora px-2 py-0.5 text-[10px] font-semibold text-papel">
+          Sugerencia de IA
+        </span>
+      ) : (
+        <span className="shrink-0 rounded-full bg-black/[0.08] px-2 py-0.5 text-[10px] font-semibold text-black/70">
+          Sin confirmar
+        </span>
+      )
     ) : afirmacion.origen === "documento" ? (
       <span className="shrink-0 rounded-full bg-sow px-2 py-0.5 text-[10px] font-semibold text-papel">
         Documento
       </span>
     ) : (
-      <span className="shrink-0 rounded-full bg-rainfall px-2 py-0.5 text-[10px] font-semibold text-white">
+      <span className="shrink-0 rounded-full bg-rainfall px-2 py-0.5 text-[10px] font-semibold text-papel">
         {afirmacion.estado === "contrastado_con_fuente" ? "Contrastada" : "Confirmada"}
       </span>
     );
@@ -312,7 +364,7 @@ export function AfirmacionEditor({
   const cambiarOrigen = (origen: OrigenAfirmacion) => {
     setAviso(null);
     if (origen === "documento" && afirmacion.citas.length === 0) {
-      setAviso("Para marcarla como documento agregá primero una cita que la respalde.");
+      setAviso("Para marcarla como documento agrega primero una cita que la respalde.");
       return;
     }
     onChange({ ...afirmacion, origen });
@@ -321,7 +373,7 @@ export function AfirmacionEditor({
   const cambiarEstado = (estado: EstadoAfirmacion) => {
     setAviso(null);
     if (estado === "contrastado_con_fuente" && afirmacion.citas.length === 0) {
-      setAviso("Para marcarla como contrastada agregá primero una cita que la respalde.");
+      setAviso("Para marcarla como contrastada agrega primero una cita que la respalde.");
       return;
     }
     onChange({ ...afirmacion, estado });
@@ -330,38 +382,38 @@ export function AfirmacionEditor({
   return (
     <li className="rounded-xl border border-black/[0.07] bg-white p-2.5">
       <div className="flex items-center gap-1.5">
-        <span className="font-mono text-[10px] text-black/35">{String(indice + 1).padStart(2, "0")}</span>
+        <span className="font-mono text-[10px] text-black/60">{String(indice + 1).padStart(2, "0")}</span>
         {insignia}
         <button
           type="button"
           onClick={onQuitar}
           aria-label={`Quitar afirmación ${indice + 1}`}
-          className="ml-auto shrink-0 rounded-full p-1 text-black/25 hover:text-terracotta"
+          className="ml-auto inline-flex h-7 w-7 shrink-0 items-center justify-center rounded-full text-black/55 hover:bg-black/[0.05] hover:text-terracotta"
         >
-          <Icono nombre="papelera" className="h-3 w-3" />
+          <Icono nombre="papelera" className="h-3.5 w-3.5" />
         </button>
       </div>
       <Area
         valor={afirmacion.texto}
         onChange={(texto) =>
-          // Editarla la vuelve palabras del docente: hay que confirmarla de nuevo.
-          onChange({ ...afirmacion, texto, origen: "docente", estado: "sin_confirmar", citas: [] })
+          // Editarla la vuelve borrador del docente sin borrar sus citas para no perder respaldo.
+          onChange({ ...afirmacion, texto, origen: "docente", estado: "sin_confirmar", citas: afirmacion.citas })
         }
         label={`Afirmación ${indice + 1}`}
-        placeholder="Redactala como declaración, no como tema"
+        placeholder="Redáctala como declaración, no como tema"
         rows={2}
         className="mt-1 text-[13px] leading-relaxed"
       />
       <div className="mt-1.5 grid gap-1 sm:grid-cols-2">
         <label className="flex items-center gap-1.5">
-          <span className="shrink-0 text-[10px] font-semibold uppercase tracking-wider text-black/40">
+          <span className="shrink-0 text-[10px] font-semibold uppercase tracking-wider text-black/65">
             Origen
           </span>
           <select
             value={afirmacion.origen}
             onChange={(e) => cambiarOrigen(e.target.value as OrigenAfirmacion)}
             aria-label={`Origen de la afirmación ${indice + 1}`}
-            className="min-w-0 flex-1 rounded-lg bg-black/[0.04] px-2 py-1 text-[12px] focus:outline-none"
+            className="min-w-0 flex-1 rounded-lg border border-black/10 bg-black/[0.04] px-2 py-1 text-[12px] focus-visible:border-terracotta focus-visible:ring-2 focus-visible:ring-terracotta/25"
           >
             {ORIGENES.map((o) => (
               <option key={o.valor} value={o.valor}>
@@ -371,14 +423,14 @@ export function AfirmacionEditor({
           </select>
         </label>
         <label className="flex items-center gap-1.5">
-          <span className="shrink-0 text-[10px] font-semibold uppercase tracking-wider text-black/40">
+          <span className="shrink-0 text-[10px] font-semibold uppercase tracking-wider text-black/65">
             Estado
           </span>
           <select
             value={afirmacion.estado}
             onChange={(e) => cambiarEstado(e.target.value as EstadoAfirmacion)}
             aria-label={`Estado de la afirmación ${indice + 1}`}
-            className="min-w-0 flex-1 rounded-lg bg-black/[0.04] px-2 py-1 text-[12px] focus:outline-none"
+            className="min-w-0 flex-1 rounded-lg border border-black/10 bg-black/[0.04] px-2 py-1 text-[12px] focus-visible:border-terracotta focus-visible:ring-2 focus-visible:ring-terracotta/25"
           >
             {ESTADOS.map((e) => (
               <option key={e.valor} value={e.valor}>
@@ -406,5 +458,85 @@ export function AfirmacionEditor({
         </div>
       )}
     </li>
+  );
+}
+
+/**
+ * Lista editable de afirmaciones curriculares (principios, orientaciones,
+ * perfiles o resultados) con alta, baja y confirmación en lote de pendientes.
+ */
+export function ListaAfirmaciones({
+  etiqueta,
+  items,
+  fuentes,
+  onChange,
+  max,
+  placeholder
+}: {
+  etiqueta: string;
+  items: AfirmacionCurricular[];
+  fuentes: FuenteCurricular[];
+  onChange: (v: AfirmacionCurricular[]) => void;
+  max: number;
+  placeholder: string;
+}) {
+  const pendientes = items.filter((a) => a.estado === "sin_confirmar").length;
+  return (
+    <div>
+      <div className="flex flex-wrap items-center justify-between gap-2">
+        <Rotulo>{etiqueta}</Rotulo>
+        {pendientes > 0 && (
+          <BotonMini
+            icono="check"
+            onClick={() =>
+              onChange(
+                items.map((a) =>
+                  a.estado === "sin_confirmar" ? { ...a, estado: "confirmado_por_docente" } : a
+                )
+              )
+            }
+          >
+            Confirmar todas ({pendientes})
+          </BotonMini>
+        )}
+      </div>
+      {items.length === 0 && (
+        <p className="mt-1 rounded-xl border border-dashed border-black/15 px-3 py-3 text-center text-[12px] text-black/45">
+          Sin {etiqueta.toLowerCase()} todavía. Pídelos al asistente o crea el primero.
+        </p>
+      )}
+      <ul className="mt-1.5 space-y-1.5">
+        {items.map((a, i) => (
+          <AfirmacionEditor
+            key={a.id}
+            afirmacion={a}
+            indice={i}
+            fuentes={fuentes}
+            onChange={(nueva) => onChange(items.map((x, j) => (j === i ? nueva : x)))}
+            onQuitar={() => onChange(items.filter((_, j) => j !== i))}
+          />
+        ))}
+      </ul>
+      <div className="mt-2">
+        <BotonMini
+          onClick={() =>
+            onChange([
+              ...items,
+              {
+                id: `nueva-${Date.now()}-${items.length}`,
+                texto: "",
+                origen: "docente",
+                estado: "sin_confirmar",
+                citas: []
+              }
+            ])
+          }
+          disabled={items.length >= max}
+        >
+          Añadir
+        </BotonMini>
+      </div>
+      <p className="mt-1 px-2 text-[11px] text-black/40">{placeholder}</p>
+    </div>
   );
 }

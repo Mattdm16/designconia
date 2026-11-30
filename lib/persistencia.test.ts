@@ -696,6 +696,35 @@ caso("V3 idéntico evita reescritura y limpia staging igual con readback", () =>
   assert(resultado.clavesTemporalesPendientes.length === 0, "no quedan residuos temporales");
 });
 
+caso("si la cuota real no permite conservar respaldo y staging, reclama el respaldo válido para no bloquear", () => {
+  const v3Grande = crearV3("Estado grande inicial " + "x".repeat(250));
+  const v3Reducido = crearV3("Chico");
+  const rawGrande = JSON.stringify(v3Grande);
+  const maxBytes = rawGrande.length + JSON.stringify(v3Reducido).length + 60;
+  const datos = new Map<string, string>([
+    [CLAVE_PROYECTO_V3, rawGrande],
+    [CLAVE_PROYECTO_V3_RESPALDO, rawGrande]
+  ]);
+  const almacen: AlmacenPersistencia = {
+    getItem: (k) => datos.get(k) ?? null,
+    setItem: (k, v) => {
+      const sinK = Array.from(datos.entries()).reduce((acc, [key, val]) => (key === k ? acc : acc + val.length), 0);
+      if (sinK + v.length > maxBytes) {
+        const err = new Error("QuotaExceededError");
+        err.name = "QuotaExceededError";
+        throw err;
+      }
+      datos.set(k, v);
+    },
+    removeItem: (k) => {
+      datos.delete(k);
+    }
+  };
+  const resultado = guardarEstadoV3(almacen, v3Reducido);
+  assert(resultado.ok && resultado.guardado, "debe poder guardar cuando el usuario reduce tamaño bajo cuota justa");
+  assert(datos.get(CLAVE_PROYECTO_V3) === JSON.stringify(v3Reducido), "el canónico se actualiza al estado reducido");
+});
+
 if (fallos > 0) {
   console.error(`\n${fallos}/${total} pruebas fallaron.`);
   process.exitCode = 1;

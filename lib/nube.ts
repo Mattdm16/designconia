@@ -96,12 +96,18 @@ export async function cerrarSesionNube(c: SupabaseClient): Promise<void> {
   await c.auth.signOut();
 }
 
-/** Sube el proyecto actual, reemplazando la copia remota del docente. */
+export const MAX_BYTES_NUBE = 10_485_760;
+
+/** Sube el proyecto actual, verificando tamaño y conflictos remotos opcionalmente. */
 export async function subirProyecto(
   c: SupabaseClient,
   estado: EstadoGuardadoV3,
-  appVersion: string
-): Promise<{ ok: true } | { ok: false; motivo: string }> {
+  appVersion: string,
+  opciones?: { ultimoActualizadoEn?: string | null; forzar?: boolean }
+): Promise<
+  | { ok: true; actualizadoEn: string | null }
+  | { ok: false; conflicto?: boolean; actualizadoEn?: string | null; motivo: string }
+> {
   const { data: userData, error: userError } = await c.auth.getUser();
   const ownerId = userData.user?.id ?? "";
   if (userError || !ownerId) return { ok: false, motivo: "Inicia sesión primero." };
@@ -111,25 +117,56 @@ export async function subirProyecto(
   } catch (e) {
     return { ok: false, motivo: e instanceof Error ? e.message : "Estado inválido." };
   }
-  const { error } = await c.from("proyectos").upsert(fila, { onConflict: "owner_id" });
+  const pesoBytes = new TextEncoder().encode(JSON.stringify(fila.datos)).length;
+  if (pesoBytes > MAX_BYTES_NUBE) {
+    return {
+      ok: false,
+      motivo: "El proyecto supera el límite de 10 MB de la nube. Reduce imágenes pesadas o archivos antiguos."
+    };
+  }
+  if (!opciones?.forzar && opciones?.ultimoActualizadoEn) {
+    const { data: remota } = await c
+      .from("proyectos")
+      .select("actualizado_en")
+      .eq("owner_id", ownerId)
+      .maybeSingle();
+    const remotoTs = typeof remota?.actualizado_en === "string" ? remota.actualizado_en : null;
+    if (remotoTs && remotoTs !== opciones.ultimoActualizadoEn) {
+      return {
+        ok: false,
+        conflicto: true,
+        actualizadoEn: remotoTs,
+        motivo: "Hay una copia más reciente en la nube (guardada desde otro navegador)."
+      };
+    }
+  }
+  const { data: guardada, error } = await c
+    .from("proyectos")
+    .upsert(fila, { onConflict: "owner_id" })
+    .select("actualizado_en")
+    .maybeSingle();
   if (error) return { ok: false, motivo: error.message || "No se pudo subir el proyecto." };
-  return { ok: true };
+  return {
+    ok: true,
+    actualizadoEn: typeof guardada?.actualizado_en === "string" ? guardada.actualizado_en : null
+  };
 }
 
 /** Baja la copia remota del docente, validada antes de entregarla. */
 export async function bajarProyecto(
   c: SupabaseClient
-): Promise<{ ok: true; estado: EstadoGuardadoV3 } | { ok: false; motivo: string }> {
+): Promise<{ ok: true; estado: EstadoGuardadoV3; actualizadoEn: string | null } | { ok: false; motivo: string }> {
   const { data: userData, error: userError } = await c.auth.getUser();
   if (userError || !userData.user) return { ok: false, motivo: "Inicia sesión primero." };
   const { data: fila, error } = await c
     .from("proyectos")
-    .select("datos")
+    .select("datos, actualizado_en")
     .eq("owner_id", userData.user.id)
     .maybeSingle();
   if (error) return { ok: false, motivo: error.message || "No se pudo descargar el proyecto." };
   if (!fila) return { ok: false, motivo: "Todavía no hay copia en la nube para esta cuenta." };
   const estado = validarFilaProyecto(fila);
   if (!estado) return { ok: false, motivo: "La copia remota no es un proyecto válido." };
-  return { ok: true, estado };
+  const rawTs = (fila as Record<string, unknown>).actualizado_en;
+  return { ok: true, estado, actualizadoEn: typeof rawTs === "string" ? rawTs : null };
 }

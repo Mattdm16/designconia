@@ -64,13 +64,13 @@ export function NubePanel({
               onChange={(e) => setEmail(e.target.value)}
               placeholder="tu@correo.edu"
               autoComplete="email"
-              className="w-full rounded-lg border border-black/10 bg-white px-3 py-1.5 text-[12px] focus:border-black/25 focus:outline-none"
+              className="w-full rounded-lg border border-black/15 bg-white px-3 py-1.5 text-[12px] placeholder:text-black/55 focus-visible:border-terracotta focus-visible:ring-2 focus-visible:ring-terracotta/25"
             />
           </label>
           <button
             type="submit"
             disabled={ocupado}
-            className="inline-flex items-center gap-1.5 rounded-full bg-terracotta px-3 py-1.5 text-xs font-medium text-white hover:bg-redwood disabled:opacity-40"
+            className="inline-flex items-center gap-1.5 rounded-full bg-terracotta px-3 py-1.5 text-xs font-medium text-papel hover:bg-redwood disabled:opacity-40"
           >
             {ocupado ? "Enviando…" : "Enviar enlace"}
           </button>
@@ -82,9 +82,9 @@ export function NubePanel({
             onClick={onSubir}
             disabled={ocupado}
             title="Guardar el proyecto actual en tu cuenta"
-            className="inline-flex items-center gap-1.5 rounded-full bg-terracotta px-3 py-1.5 text-xs font-medium text-white hover:bg-redwood disabled:opacity-40"
+            className="inline-flex items-center gap-1.5 rounded-full bg-terracotta px-3 py-1.5 text-xs font-medium text-papel hover:bg-redwood disabled:opacity-40"
           >
-            <Icono nombre="descargar" className="h-3.5 w-3.5 rotate-180" /> Subir proyecto
+            <Icono nombre="subir" className="h-3.5 w-3.5" /> Subir proyecto
           </button>
           <button
             type="button"

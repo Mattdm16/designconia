@@ -21,7 +21,7 @@ import {
   type ProyectoCurricular,
   type VinculoProgramaMarco
 } from "./proyecto.ts";
-import type { ChatMensaje, Intencion } from "./schema.ts";
+import { POR_DEFINIR, type ChatMensaje, type Intencion } from "./schema.ts";
 
 export type { SeccionMeso };
 export { SECCIONES_MESO };
@@ -350,14 +350,33 @@ export function vincularAsignaturaAPrograma(
   asignaturaId: string
 ): EstadoGuardadoV3 | null {
   if (!esEstadoGuardadoV3(base)) return null;
-  const programaExiste = base.proyecto.programas.some((p) => p.id === programaId);
+  const programa = base.proyecto.programas.find((p) => p.id === programaId);
   const asignaturaExiste = base.proyecto.asignaturas.some((a) => a.id === asignaturaId);
-  if (!programaExiste || !asignaturaExiste) return null;
+  if (!programa || !asignaturaExiste) return null;
 
   const estado = clonar(base);
-  estado.proyecto.asignaturas = estado.proyecto.asignaturas.map((a) =>
-    a.id === asignaturaId ? { ...a, programaId } : a
-  );
+  const nombreProg = programa.nombre.trim();
+  const nombreValido = Boolean(nombreProg && nombreProg !== POR_DEFINIR);
+  estado.proyecto.asignaturas = estado.proyecto.asignaturas.map((a) => {
+    if (a.id !== asignaturaId) return a;
+    const progPrevio = a.programaId
+      ? base.proyecto.programas.find((p) => p.id === a.programaId)?.nombre.trim() ?? ""
+      : "";
+    const identProg = a.microcurriculo.ident.programa.trim();
+    const debeRellenar =
+      nombreValido &&
+      (!identProg || identProg === POR_DEFINIR || (Boolean(progPrevio) && identProg === progPrevio));
+    return {
+      ...a,
+      programaId,
+      microcurriculo: debeRellenar
+        ? {
+            ...a.microcurriculo,
+            ident: { ...a.microcurriculo.ident, programa: nombreProg }
+          }
+        : a.microcurriculo
+    };
+  });
   return esEstadoGuardadoV3(estado) ? estado : null;
 }
 

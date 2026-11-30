@@ -222,6 +222,35 @@ function marcoVinculado(proyecto: ProyectoCurricular, programaId: string | null)
   return vinculo ? proyecto.marcos.find((m) => m.id === vinculo.marcoId) ?? null : null;
 }
 
+/** Devuelve el id del Marco institucional que rige al documento dado, o null si es independiente. */
+export function marcoIdDeDocumentoFormal(
+  proyecto: ProyectoCurricular,
+  nivel: NivelDiseno,
+  documentoId: string
+): string | null {
+  if (nivel === "macro") {
+    return proyecto.marcos.some((m) => m.id === documentoId) ? documentoId : null;
+  }
+  const programaId =
+    nivel === "meso"
+      ? documentoId
+      : (proyecto.asignaturas.find((a) => a.id === documentoId)?.programaId ?? null);
+  return marcoVinculado(proyecto, programaId)?.id ?? null;
+}
+
+/** Identidad institucional vigente para un documento formal (específica del marco o global por defecto). */
+export function identidadDeDocumentoFormal(
+  proyecto: ProyectoCurricular,
+  nivel: NivelDiseno,
+  documentoId: string
+): IdentidadInstitucional {
+  const marcoId = marcoIdDeDocumentoFormal(proyecto, nivel, documentoId);
+  if (marcoId && proyecto.identidadesPorMarco?.[marcoId]) {
+    return proyecto.identidadesPorMarco[marcoId];
+  }
+  return proyecto.identidadInstitucional ?? identidadInstitucionalPorDefecto();
+}
+
 function programaVinculado(proyecto: ProyectoCurricular, programaId: string | null): ProgramaAcademico | null {
   return programaId ? proyecto.programas.find((p) => p.id === programaId) ?? null : null;
 }
@@ -250,7 +279,7 @@ function origenTexto(origen: AfirmacionCurricular["origen"]): string {
 }
 
 function filasAfirmaciones(items: AfirmacionCurricular[], fuentes: FuenteCurricular[], etiqueta: string): FilaFormal[] {
-  if (!items.length) return [fila(POR_DEFINIR, "Pendiente", "—", "Sin cita registrada")];
+  if (!items.length) return [fila("—", POR_DEFINIR, "Pendiente", "—", "Sin cita registrada")];
   return items.map((item, index) => ({
     celdas: [
       { texto: `${etiqueta} ${String(index + 1).padStart(2, "0")}` },
@@ -384,7 +413,7 @@ export function construirDocumentoFormal(
   const fuentes = proyecto.fuentesCurriculares ?? [];
   const tipo = etiquetas(nivel);
   const assets = activosDe(kit);
-  const identidad = identidadOverride ?? proyecto.identidadInstitucional ?? identidadInstitucionalPorDefecto();
+  const identidad = identidadOverride ?? identidadDeDocumentoFormal(proyecto, nivel, documentoId);
   const config =
     configOverride ??
     proyecto.configuracionesFormales?.find((c) => c.nivel === nivel && c.documentoId === documentoId) ??
@@ -417,9 +446,9 @@ export function construirDocumentoFormal(
         fila("Estado", marco?.estado ?? POR_DEFINIR)
       ] },
       { tipo: "seccion", titulo: "PRINCIPIOS INSTITUCIONALES" },
-      { tipo: "tabla", encabezados: ["Afirmación", "Estado", "Origen", "Fuente y localizador"], pesos: [0.43, 0.17, 0.14, 0.26], filas: filasAfirmaciones(marco?.principios ?? [], fuentes, "Principio") },
+      { tipo: "tabla", encabezados: ["Código", "Afirmación", "Estado", "Origen", "Fuente y localizador"], pesos: [0.13, 0.35, 0.16, 0.12, 0.24], filas: filasAfirmaciones(marco?.principios ?? [], fuentes, "Principio") },
       { tipo: "seccion", titulo: "ORIENTACIONES INSTITUCIONALES" },
-      { tipo: "tabla", encabezados: ["Afirmación", "Estado", "Origen", "Fuente y localizador"], pesos: [0.43, 0.17, 0.14, 0.26], filas: filasAfirmaciones(marco?.afirmaciones ?? [], fuentes, "Orientación") },
+      { tipo: "tabla", encabezados: ["Código", "Afirmación", "Estado", "Origen", "Fuente y localizador"], pesos: [0.13, 0.35, 0.16, 0.12, 0.24], filas: filasAfirmaciones(marco?.afirmaciones ?? [], fuentes, "Orientación") },
       { tipo: "seccion", titulo: "FUENTES CURRICULARES" },
       { tipo: "tabla", encabezados: ["Fuente", "Emisor", "Tipo", "Año", "Identificador / archivo"], pesos: [0.30, 0.21, 0.18, 0.09, 0.22], filas: fuentes.length
         ? fuentes.map((f) => fila(f.titulo, f.emisor ?? POR_DEFINIR, f.tipo.replaceAll("_", " "), f.anio ?? POR_DEFINIR, f.identificador ?? f.nombreArchivo ?? POR_DEFINIR))
@@ -479,9 +508,9 @@ export function construirDocumentoFormal(
         fila("Emisor del marco", marco?.emisor ?? POR_DEFINIR)
       ] },
       { tipo: "seccion", titulo: "PERFIL DE INGRESO" },
-      { tipo: "tabla", encabezados: ["Afirmación", "Estado", "Origen", "Fuente y localizador"], pesos: [0.43, 0.17, 0.14, 0.26], filas: filasAfirmaciones(programa?.perfilIngreso ?? [], fuentes, "Ingreso") },
+      { tipo: "tabla", encabezados: ["Código", "Afirmación", "Estado", "Origen", "Fuente y localizador"], pesos: [0.13, 0.35, 0.16, 0.12, 0.24], filas: filasAfirmaciones(programa?.perfilIngreso ?? [], fuentes, "Ingreso") },
       { tipo: "seccion", titulo: "PERFIL DE EGRESO" },
-      { tipo: "tabla", encabezados: ["Afirmación", "Estado", "Origen", "Fuente y localizador"], pesos: [0.43, 0.17, 0.14, 0.26], filas: filasAfirmaciones(programa?.perfilEgreso ?? [], fuentes, "Egreso") },
+      { tipo: "tabla", encabezados: ["Código", "Afirmación", "Estado", "Origen", "Fuente y localizador"], pesos: [0.13, 0.35, 0.16, 0.12, 0.24], filas: filasAfirmaciones(programa?.perfilEgreso ?? [], fuentes, "Egreso") },
       { tipo: "seccion", titulo: "RESULTADOS DEL PROGRAMA Y ALINEACIÓN" },
       { tipo: "tabla", encabezados: ["Código", "Resultado", "Estado", "Origen", "Principios vinculados", "Fuente y localizador"], pesos: [0.07, 0.27, 0.14, 0.11, 0.21, 0.20], filas: resultados },
       ...historialFinal,
@@ -515,8 +544,8 @@ export function construirDocumentoFormal(
   const contenido: FilaFormal[] = micro?.contenido.unidades.length
     ? micro.contenido.unidades.map((u) => fila(
         `Unidad ${u.numero}: ${u.titulo}`,
-        u.temas.map((t) => [t.nombre, ...t.subtemas].filter(Boolean).join("\n  · ")).join("\n") || POR_DEFINIR,
-        u.resultadosAprendizaje.map((r) => r.texto).join("\n") || POR_DEFINIR
+        (u.temas ?? []).map((t) => [t.nombre, ...(t.subtemas ?? [])].filter(Boolean).join("\n  · ")).join("\n") || POR_DEFINIR,
+        (u.resultadosAprendizaje ?? []).map((r) => r.texto).join("\n") || POR_DEFINIR
       ))
     : [fila(POR_DEFINIR, POR_DEFINIR, POR_DEFINIR)];
   const blocks: BloqueFormal[] = [
@@ -559,8 +588,8 @@ export function construirDocumentoFormal(
   }
   blocks.push(
     { tipo: "subseccion", titulo: "TRABAJO INDEPENDIENTE" },
-    { tipo: "tabla", encabezados: ["Unidad", "Actividad", "Esfuerzo", "Descripción y verificación"], pesos: [0.10, 0.24, 0.12, 0.54], filas: micro?.secuencia.trabajosIndependientes.length
-      ? micro.secuencia.trabajosIndependientes.map((t) => fila(`Unidad ${t.unidad}`, t.titulo, `${t.esfuerzoMin} min`, t.descripcion))
+    { tipo: "tabla", encabezados: ["Unidad", "Actividad", "Esfuerzo", "Descripción y verificación"], pesos: [0.10, 0.24, 0.12, 0.54], filas: (micro?.secuencia.trabajosIndependientes ?? []).length
+      ? (micro?.secuencia.trabajosIndependientes ?? []).map((t) => fila(`Unidad ${t.unidad}`, t.titulo, `${t.esfuerzoMin} min`, t.descripcion))
       : [fila(POR_DEFINIR, POR_DEFINIR, POR_DEFINIR, POR_DEFINIR)] },
     { tipo: "seccion", titulo: "ESTRATEGIAS DIDÁCTICAS" },
     { tipo: "tabla", encabezados: ["Estrategia", "Descripción"], pesos: [0.27, 0.73], filas: micro?.metodologia.estrategias.length

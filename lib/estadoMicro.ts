@@ -75,7 +75,12 @@ function vistaDesdeConversacion(
   const datos = conversacion ?? conversacionVacia(scopeId, modulo, documentoId);
   // Migra al leer: un micro heredado (RA como texto, actividades sin ids)
   // se entrega ya normalizado y el autosave lo persiste migrado.
-  const micro = microcurriculo === null ? null : normalizarMicrocurriculo(clonar(microcurriculo));
+  const micro = microcurriculo === null
+    ? null
+    : normalizarMicrocurriculo(clonar(microcurriculo), {
+        preservarConfirmaciones: true,
+        preservarBorradoresEdicion: true
+      });
   return {
     microcurriculo: micro,
     mensajes: clonar(datos.mensajes),
@@ -252,7 +257,10 @@ export function aplicarVistaMicroV3(
   // Normaliza lo que viene del editor o del chat: asigna ids estables a RA y
   // actividades nuevas, resuelve el `mide` heredado y filtra vínculos rotos.
   if (vistaCopia.microcurriculo !== null) {
-    vistaCopia.microcurriculo = normalizarMicrocurriculo(vistaCopia.microcurriculo);
+    vistaCopia.microcurriculo = normalizarMicrocurriculo(vistaCopia.microcurriculo, {
+      preservarConfirmaciones: true,
+      preservarBorradoresEdicion: true
+    });
   }
 
   if (vistaCopia.microcurriculo === null) {

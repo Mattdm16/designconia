@@ -108,10 +108,11 @@ export function microcurriculoATexto(m: Microcurriculo): string {
     l.push(POR_DEFINIR);
   } else {
     for (const u of m.contenido.unidades) {
+      const ras = u.resultadosAprendizaje ?? [];
       l.push(`Unidad ${u.numero}. ${u.titulo || POR_DEFINIR}`);
-      if (u.resultadosAprendizaje.length) {
+      if (ras.length) {
         l.push("  Resultados de aprendizaje:");
-        l.push(...listaPlana(u.resultadosAprendizaje.map((r) => r.texto), "    "));
+        l.push(...listaPlana(ras.map((r) => r.texto), "    "));
       } else {
         l.push(`  Resultados de aprendizaje: ${POR_DEFINIR}`);
       }
@@ -119,7 +120,7 @@ export function microcurriculoATexto(m: Microcurriculo): string {
         l.push("  Temas:");
         for (const t of u.temas) {
           l.push(`    - ${t.nombre || POR_DEFINIR}`);
-          for (const sub of t.subtemas) l.push(`        · ${sub}`);
+          for (const sub of t.subtemas ?? []) l.push(`        · ${sub}`);
         }
       }
       l.push("");
@@ -128,11 +129,12 @@ export function microcurriculoATexto(m: Microcurriculo): string {
 
   /* 5. Secuencia didáctica */
   l.push("5. SECUENCIA DIDÁCTICA");
-  if (m.secuencia.sesiones.length === 0 && m.secuencia.trabajosIndependientes.length === 0) {
+  const trabajos = m.secuencia.trabajosIndependientes ?? [];
+  if (m.secuencia.sesiones.length === 0 && trabajos.length === 0) {
     l.push(POR_DEFINIR);
     l.push("");
   } else {
-    const mapeadas = horasPorTipo(m.secuencia.sesiones, m.secuencia.trabajosIndependientes);
+    const mapeadas = horasPorTipo(m.secuencia.sesiones, trabajos);
     l.push(
       `Horas planificadas: ${mapeadas.teoricas} teóricas, ${mapeadas.practicas} prácticas, ` +
         `${mapeadas.independientes} de trabajo independiente`
@@ -148,9 +150,9 @@ export function microcurriculoATexto(m: Microcurriculo): string {
       l.push(...fase(s, "cierre"));
       l.push("");
     }
-    if (m.secuencia.trabajosIndependientes.length > 0) {
+    if (trabajos.length > 0) {
       l.push("Trabajo independiente (esfuerzo estimado, fuera de las sesiones de clase):");
-      for (const t of m.secuencia.trabajosIndependientes) {
+      for (const t of trabajos) {
         l.push(
           `- ${t.titulo || POR_DEFINIR} (${t.esfuerzoMin} min, Unidad ${t.unidad})` +
             (t.descripcion ? `: ${t.descripcion}` : "")
@@ -183,8 +185,9 @@ export function microcurriculoATexto(m: Microcurriculo): string {
         l.push(`  - ${a.nombre || POR_DEFINIR}${a.descripcion ? `: ${a.descripcion}` : ""}`);
         l.push(`      Instrumento: ${a.instrumento || POR_DEFINIR}`);
         if (a.herramientas.length) l.push(`      Herramientas: ${a.herramientas.join(", ")}`);
-        if (a.mideIds.length) {
-          const vinculados = a.mideIds
+        const mideIds = a.mideIds ?? [];
+        if (mideIds.length) {
+          const vinculados = mideIds
             .map((id) => textoRa(m, id))
             .filter((t): t is string => t !== null);
           if (vinculados.length) l.push(`      Mide: ${vinculados.join("; ")}`);

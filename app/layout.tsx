@@ -2,9 +2,9 @@ import type { Metadata } from "next";
 import "./globals.css";
 
 export const metadata: Metadata = {
-  title: "DesignConia — Generador curricular",
+  title: "DesignConia — Diseño curricular asistido por IA",
   description:
-    "De OA oficial a secuencia didáctica editable y trazable en minutos."
+    "Diseño curricular universitario asistido por IA: marcos educativos, programas académicos y microcurrículos editables y trazables."
 };
 
 /**

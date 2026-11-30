@@ -4,13 +4,32 @@ import { useEffect, useMemo, useRef, useState } from "react";
 
 import { BotonMini, Campo, Rotulo } from "@/components/ficha/Campos";
 import { Icono } from "@/components/Icono";
+import { MarcaFija, type TipoMarca } from "@/components/documento/MarcaFija";
+import { PaginaFormalPreview, type ZoomPreview } from "@/components/documento/PaginaFormalPreview";
+import { comprimirImagenSiNecesario, leerArchivoComoDataUrl } from "@/components/documento/imagenNavegador";
+import {
+  advertenciasPreExportacion,
+  guardarIdentidadPredeterminada,
+  leerIdentidadPredeterminada
+} from "@/components/documento/predeterminadosFormal";
+import {
+  brandKitPorDefecto,
+  decodificarSvgDataUrl,
+  esSvgSeguro,
+  TOPE_KIT_BYTES,
+  validarActivo,
+  type BrandKit,
+  type NivelDiseno
+} from "@/lib/diseno";
 import {
   configFormalPorDefecto,
   construirDocumentoFormal,
   documentoFormalAPdf,
   firmantesSugeridosPorNivel,
+  identidadDeDocumentoFormal,
   identidadInstitucionalPorDefecto,
   maquetarDocumentoFormal,
+  marcoIdDeDocumentoFormal,
   OPCIONES_TAMANO_LOGO_FORMAL,
   rasterizarImagen,
   type ConfigDocumentoFormal,
@@ -21,29 +40,10 @@ import {
   type SeccionesDocumentoFormal,
   type TamanoLogoFormal
 } from "@/lib/documentoFinal";
-import {
-  brandKitPorDefecto,
-  decodificarSvgDataUrl,
-  esSvgSeguro,
-  TOPE_KIT_BYTES,
-  validarActivo,
-  type BrandKit,
-  type NivelDiseno,
-  type TipoActivo
-} from "@/lib/diseno";
+import { documentoFormalAWordHtml } from "@/lib/exportarWord";
 import type { ProyectoCurricular } from "@/lib/proyecto";
 
 type PanelFormal = "identidad" | "control" | "validacion" | "pie";
-type TipoMarca = Extract<TipoActivo, "logo" | "logo_secundario" | "membrete">;
-
-function leerArchivoComoDataUrl(archivo: File): Promise<string> {
-  return new Promise((resolve, reject) => {
-    const reader = new FileReader();
-    reader.onload = () => resolve(String(reader.result ?? ""));
-    reader.onerror = () => reject(new Error("No se pudo leer el archivo."));
-    reader.readAsDataURL(archivo);
-  });
-}
 
 function Toggle({
   etiqueta,
@@ -66,7 +66,7 @@ function Toggle({
         type="checkbox"
         checked={activo}
         onChange={(e) => onChange(e.target.checked)}
-        className="mt-0.5 h-3.5 w-3.5 shrink-0 accent-[#B25D3E]"
+        className="mt-0.5 h-3.5 w-3.5 shrink-0 accent-terracotta"
       />
     </label>
   );
@@ -86,7 +86,7 @@ function AcordeonFormal({
   children: React.ReactNode;
 }) {
   return (
-    <section className="overflow-hidden rounded-[18px] border border-white/60 bg-crema/95 shadow-tarjeta">
+    <section className="shrink-0 overflow-hidden rounded-[18px] border border-white/60 bg-crema/95 shadow-tarjeta">
       <h2>
         <button
           type="button"
@@ -109,7 +109,29 @@ function AcordeonFormal({
   );
 }
 
-/** Documento final formal y configurable: toggling de apartados, identidad, control, firmas y pie. */
+function identidadInicialParaProyecto(
+  proyecto: ProyectoCurricular,
+  nivel: NivelDiseno,
+  documentoId: string
+): IdentidadInstitucional {
+  const marcoId = marcoIdDeDocumentoFormal(proyecto, nivel, documentoId);
+  const especificaMarco = marcoId ? proyecto.identidadesPorMarco?.[marcoId] : undefined;
+  if (especificaMarco) return especificaMarco;
+
+  const globalBase = proyecto.identidadInstitucional ?? identidadInstitucionalPorDefecto();
+  const base: IdentidadInstitucional =
+    proyecto.marcos.length > 1 && marcoId
+      ? { ...globalBase, institucion: "" }
+      : globalBase;
+  if (base.institucion.trim() || base.facultad.trim() || base.departamento.trim()) return base;
+  const pred = leerIdentidadPredeterminada();
+  if (!pred) return base;
+  return proyecto.marcos.length > 1 && marcoId
+    ? { ...base, ...pred, institucion: "" }
+    : { ...base, ...pred };
+}
+
+/** Documento final formal y configurable: vista con zoom, exportación PDF/Word, identidad y firmas. */
 export function DocumentoFinal({
   proyecto,
   nivel,
@@ -123,46 +145,76 @@ export function DocumentoFinal({
   documentoId: string;
   onVolver: () => void;
   onGuardarMarca: (kit: BrandKit) => void;
-  onGuardarFormal?: (identidad: IdentidadInstitucional, config: ConfigDocumentoFormal) => void;
+  onGuardarFormal?: (identidad: IdentidadInstitucional, config: ConfigDocumentoFormal, marcoId?: string | null) => void;
 }) {
+  const marcoIdActual = useMemo(
+    () => marcoIdDeDocumentoFormal(proyecto, nivel, documentoId),
+    [proyecto, nivel, documentoId]
+  );
+  const marcoActual = useMemo(
+    () => (marcoIdActual ? proyecto.marcos.find((m) => m.id === marcoIdActual) ?? null : null),
+    [proyecto.marcos, marcoIdActual]
+  );
+  const esMultiMarco = proyecto.marcos.length > 1 && marcoIdActual !== null;
+
   const [kit, setKit] = useState<BrandKit>(() => proyecto.brandKits?.[0] ?? brandKitPorDefecto());
+  const kitRef = useRef(kit);
+  kitRef.current = kit;
   const [kitId] = useState(() => kit.id);
-  const [identidad, setIdentidad] = useState<IdentidadInstitucional>(
-    () => proyecto.identidadInstitucional ?? identidadInstitucionalPorDefecto()
+
+  const [identidad, setIdentidad] = useState<IdentidadInstitucional>(() =>
+    identidadInicialParaProyecto(proyecto, nivel, documentoId)
   );
   const [config, setConfig] = useState<ConfigDocumentoFormal>(
     () =>
-      proyecto.configuracionesFormales?.find(
-        (c) => c.nivel === nivel && c.documentoId === documentoId
-      ) ?? configFormalPorDefecto(nivel, documentoId, proyecto, proyecto.identidadInstitucional)
+      proyecto.configuracionesFormales?.find((c) => c.nivel === nivel && c.documentoId === documentoId) ??
+      configFormalPorDefecto(nivel, documentoId, proyecto, identidadDeDocumentoFormal(proyecto, nivel, documentoId))
   );
   const [panelAbierto, setPanelAbierto] = useState<PanelFormal | null>("identidad");
   const [aviso, setAviso] = useState<string | null>(null);
   const [exportando, setExportando] = useState(false);
   const [subiendo, setSubiendo] = useState<TipoMarca | null>(null);
+  const [zoom, setZoom] = useState<ZoomPreview>("ajustar");
+  const [anchoContenedorPx, setAnchoContenedorPx] = useState<number>(820);
 
   const logoInput = useRef<HTMLInputElement | null>(null);
   const logoSecInput = useRef<HTMLInputElement | null>(null);
   const membreteInput = useRef<HTMLInputElement | null>(null);
+  const previewContenedorRef = useRef<HTMLElement | null>(null);
 
   const primerRender = useRef(true);
   const pendienteRef = useRef(false);
-  const ultimoEstadoRef = useRef({ identidad, config, onGuardarFormal });
-  ultimoEstadoRef.current = { identidad, config, onGuardarFormal };
+  const ultimoEstadoRef = useRef({ identidad, config, marcoIdActual, onGuardarFormal });
+  ultimoEstadoRef.current = { identidad, config, marcoIdActual, onGuardarFormal };
+
+  useEffect(() => {
+    const el = previewContenedorRef.current;
+    if (!el || typeof ResizeObserver === "undefined") return;
+    const obs = new ResizeObserver((entradas) => {
+      const ancho = entradas[0]?.contentRect.width;
+      if (ancho && ancho > 100) setAnchoContenedorPx(ancho);
+    });
+    obs.observe(el);
+    return () => obs.disconnect();
+  }, []);
 
   useEffect(() => {
     if (primerRender.current) {
       primerRender.current = false;
       return;
     }
-    if (!onGuardarFormal) return;
+    if (!ultimoEstadoRef.current.onGuardarFormal) return;
     pendienteRef.current = true;
     const id = window.setTimeout(() => {
       pendienteRef.current = false;
-      onGuardarFormal(identidad, config);
+      ultimoEstadoRef.current.onGuardarFormal?.(
+        ultimoEstadoRef.current.identidad,
+        ultimoEstadoRef.current.config,
+        ultimoEstadoRef.current.marcoIdActual
+      );
     }, 300);
     return () => window.clearTimeout(id);
-  }, [identidad, config, onGuardarFormal]);
+  }, [identidad, config]);
 
   useEffect(() => {
     return () => {
@@ -170,7 +222,8 @@ export function DocumentoFinal({
         pendienteRef.current = false;
         ultimoEstadoRef.current.onGuardarFormal(
           ultimoEstadoRef.current.identidad,
-          ultimoEstadoRef.current.config
+          ultimoEstadoRef.current.config,
+          ultimoEstadoRef.current.marcoIdActual
         );
       }
     };
@@ -181,6 +234,18 @@ export function DocumentoFinal({
     [proyecto, nivel, documentoId, kit, config, identidad]
   );
   const paginas = useMemo(() => maquetarDocumentoFormal(documento), [documento]);
+  const advertencias = useMemo(
+    () => advertenciasPreExportacion(proyecto, nivel, documentoId, identidad),
+    [proyecto, nivel, documentoId, identidad]
+  );
+
+  const escalaPreview = useMemo(() => {
+    if (zoom !== "ajustar") return zoom;
+    const anchoCartaPx = (paginas[0]?.ancho ?? 792) * (96 / 72);
+    const disponible = Math.max(240, anchoContenedorPx - 32);
+    return Math.min(1, Math.max(0.32, disponible / anchoCartaPx));
+  }, [zoom, anchoContenedorPx, paginas]);
+
   const logo = kit.activos.find((a) => a.tipo === "logo") ?? null;
   const logoSecundario = kit.activos.find((a) => a.tipo === "logo_secundario") ?? null;
   const membrete = kit.activos.find((a) => a.tipo === "membrete") ?? null;
@@ -193,61 +258,67 @@ export function DocumentoFinal({
   }
 
   function persistirMarca(siguiente: BrandKit, mensaje: string) {
+    kitRef.current = siguiente;
     setKit(siguiente);
     onGuardarMarca({ ...siguiente, id: kitId });
     setAviso(mensaje);
   }
 
   async function subirMarca(archivo: File, tipo: TipoMarca) {
-    const validacion = validarActivo(archivo.name, archivo.type, archivo.size);
+    const validacion = validarActivo(archivo.name, archivo.type, Math.min(archivo.size, TOPE_KIT_BYTES));
     if (!validacion.ok) {
       setAviso(validacion.motivo);
       return;
     }
-    const activosRestantes = kit.activos.filter((activo) => activo.tipo !== tipo);
-    const pesoRestante = activosRestantes.reduce(
+    const baseActivos = kitRef.current.activos.filter((activo) => activo.tipo !== tipo);
+    const pesoRestanteBase = baseActivos.reduce(
       (total, activo) => total + (Number.isFinite(activo.tamanoBytes) ? activo.tamanoBytes : 0),
       0
     );
-    if (pesoRestante + archivo.size > TOPE_KIT_BYTES) {
-      setAviso("El kit supera los 3 MB. Quita o reemplaza una imagen antes de cargarla.");
-      return;
-    }
+    const presupuesto = Math.max(0, TOPE_KIT_BYTES - pesoRestanteBase);
     setSubiendo(tipo);
     try {
-      const dataUrl = await leerArchivoComoDataUrl(archivo);
-      if (archivo.type === "image/svg+xml") {
-        const textoSvg = decodificarSvgDataUrl(dataUrl);
+      const procesado =
+        archivo.type === "image/svg+xml"
+          ? { dataUrl: await leerArchivoComoDataUrl(archivo), mime: archivo.type, tamanoBytes: archivo.size }
+          : await comprimirImagenSiNecesario(archivo, Math.min(900_000, presupuesto || TOPE_KIT_BYTES));
+      const checkFinal = validarActivo(archivo.name, procesado.mime, procesado.tamanoBytes);
+      if (!checkFinal.ok) {
+        setAviso(checkFinal.motivo);
+        return;
+      }
+      if (procesado.mime === "image/svg+xml") {
+        const textoSvg = decodificarSvgDataUrl(procesado.dataUrl);
         if (!textoSvg || !esSvgSeguro(textoSvg)) {
           setAviso("Ese SVG contiene contenido activo o referencias externas y no se puede aceptar.");
           return;
         }
       }
+      const kitActual = kitRef.current;
+      const restantes = kitActual.activos.filter((activo) => activo.tipo !== tipo);
+      const pesoRestante = restantes.reduce(
+        (total, activo) => total + (Number.isFinite(activo.tamanoBytes) ? activo.tamanoBytes : 0),
+        0
+      );
+      if (pesoRestante + procesado.tamanoBytes > TOPE_KIT_BYTES) {
+        setAviso("El kit supera los 3 MB. Quita o reemplaza una imagen antes de cargarla.");
+        return;
+      }
       const nuevo = {
         id: `marca_${tipo}_${Date.now().toString(36)}`,
         nombre: archivo.name,
         tipo,
-        mime: archivo.type,
-        dataUrl,
-        tamanoBytes: archivo.size
+        mime: procesado.mime,
+        dataUrl: procesado.dataUrl,
+        tamanoBytes: procesado.tamanoBytes
       } as const;
-      const siguiente = { ...kit, activos: [...activosRestantes, nuevo] };
-      if (tipo === "logo_secundario" && !config.secciones.logoSecundario) {
-        setSeccion("logoSecundario", true);
-      }
-      if (tipo === "logo" && !config.secciones.logoPrincipal) {
-        setSeccion("logoPrincipal", true);
-      }
-      if (tipo === "membrete" && !config.secciones.membretePortada) {
-        setSeccion("membretePortada", true);
-      }
+      const siguienteKit: BrandKit = { ...kitActual, activos: [...restantes, nuevo] };
+      if (tipo === "logo_secundario") setSeccion("logoSecundario", true);
+      if (tipo === "logo") setSeccion("logoPrincipal", true);
+      if (tipo === "membrete") setSeccion("membretePortada", true);
       const etiqueta =
-        tipo === "logo"
-          ? "Logo principal"
-          : tipo === "logo_secundario"
-            ? "Logo de facultad"
-            : "Membrete";
-      persistirMarca(siguiente, `${etiqueta} guardado en el proyecto.`);
+        tipo === "logo" ? "Logo principal" : tipo === "logo_secundario" ? "Logo de facultad" : "Membrete";
+      persistirMarca(siguienteKit, `${etiqueta} guardado en el proyecto.`);
     } catch {
       setAviso("No se pudo leer el archivo.");
     } finally {
@@ -256,13 +327,9 @@ export function DocumentoFinal({
   }
 
   function quitarMarca(tipo: TipoMarca) {
-    const siguiente = { ...kit, activos: kit.activos.filter((activo) => activo.tipo !== tipo) };
+    const siguiente = { ...kitRef.current, activos: kitRef.current.activos.filter((activo) => activo.tipo !== tipo) };
     const etiqueta =
-      tipo === "logo"
-        ? "Logo principal"
-        : tipo === "logo_secundario"
-          ? "Logo de facultad"
-          : "Membrete";
+      tipo === "logo" ? "Logo principal" : tipo === "logo_secundario" ? "Logo de facultad" : "Membrete";
     persistirMarca(siguiente, `${etiqueta} quitado del proyecto.`);
   }
 
@@ -328,6 +395,10 @@ export function DocumentoFinal({
     }));
   }
 
+  function slugArchivo(): string {
+    return (documento.titulo || "documento").replace(/[^\wáéíóúñü-]+/gi, "-").slice(0, 48) || "documento";
+  }
+
   async function exportarPdf() {
     setExportando(true);
     setAviso(null);
@@ -347,9 +418,8 @@ export function DocumentoFinal({
       const blob = new Blob([buffer], { type: "application/pdf" });
       const url = URL.createObjectURL(blob);
       const anchor = document.createElement("a");
-      const nombre = (documento.titulo || "documento").replace(/[^\wáéíóúñü-]+/gi, "-").slice(0, 48) || "documento";
       anchor.href = url;
-      anchor.download = `documento-formal-${nivel}-${nombre}.pdf`;
+      anchor.download = `documento-formal-${nivel}-${slugArchivo()}.pdf`;
       anchor.click();
       window.setTimeout(() => URL.revokeObjectURL(url), 1500);
     } catch (error) {
@@ -359,10 +429,27 @@ export function DocumentoFinal({
     }
   }
 
+  function exportarWord() {
+    setAviso(null);
+    try {
+      const html = documentoFormalAWordHtml(documento);
+      const blob = new Blob(["\ufeff", html], { type: "application/msword;charset=utf-8" });
+      const url = URL.createObjectURL(blob);
+      const anchor = document.createElement("a");
+      anchor.href = url;
+      anchor.download = `documento-formal-${nivel}-${slugArchivo()}.doc`;
+      anchor.click();
+      window.setTimeout(() => URL.revokeObjectURL(url), 1500);
+      setAviso("Documento Word (.doc) descargado.");
+    } catch {
+      setAviso("No se pudo generar el documento Word.");
+    }
+  }
+
   function volverAFicha() {
     if (pendienteRef.current && onGuardarFormal) {
       pendienteRef.current = false;
-      onGuardarFormal(identidad, config);
+      onGuardarFormal(identidad, config, marcoIdActual);
     }
     onVolver();
   }
@@ -380,18 +467,56 @@ export function DocumentoFinal({
         >
           <Icono nombre="flecha" className="h-3.5 w-3.5 rotate-180" /> Ficha
         </button>
-        <span className="min-w-0 flex-1 truncate font-display text-[14px] font-semibold tracking-tight">
+        <h1 className="min-w-[12rem] flex-1 truncate font-display text-[15px] font-semibold tracking-tight">
           Documento final — {documento.titulo}
+        </h1>
+
+        <div
+          role="group"
+          aria-label="Zoom de vista previa"
+          className="inline-flex items-center rounded-full border border-black/15 bg-white p-0.5 text-[12px]"
+        >
+          {(
+            [
+              { valor: "ajustar", texto: "Ajustar" },
+              { valor: 0.75, texto: "75%" },
+              { valor: 1, texto: "100%" }
+            ] as const
+          ).map((op) => {
+            const activo = zoom === op.valor;
+            return (
+              <button
+                key={String(op.valor)}
+                type="button"
+                aria-pressed={activo}
+                onClick={() => setZoom(op.valor)}
+                className={`rounded-full px-2.5 py-1 font-medium transition-colors ${
+                  activo ? "bg-terracotta text-papel" : "text-black/70 hover:text-black"
+                }`}
+              >
+                {op.texto}
+              </button>
+            );
+          })}
+        </div>
+
+        <span className="hidden rounded-full bg-black/[0.05] px-2.5 py-1 text-[11px] text-black/60 sm:inline">
+          Carta apaisada · {nActivas}/12 apartados
         </span>
-        <span className="rounded-full bg-black/[0.05] px-2.5 py-1 text-[11px] text-black/60">
-          Carta apaisada · {nActivas}/12 apartados activos
-        </span>
+        <button
+          type="button"
+          onClick={exportarWord}
+          title="Descargar documento editable para Word (.doc)"
+          className="inline-flex items-center gap-1.5 rounded-full border border-black/10 bg-white px-3 py-1.5 text-xs font-medium text-black/80 hover:border-black/25"
+        >
+          <Icono nombre="documento" className="h-3.5 w-3.5" /> Word (.doc)
+        </button>
         <button
           type="button"
           onClick={exportarPdf}
           disabled={exportando}
           title="Descargar el PDF en formato académico"
-          className="inline-flex items-center gap-1.5 rounded-full bg-sow px-3 py-1.5 text-xs font-medium text-papel hover:bg-black disabled:opacity-40"
+          className="inline-flex items-center gap-1.5 rounded-full bg-terracotta px-3 py-1.5 text-xs font-medium text-papel hover:bg-redwood disabled:opacity-40"
         >
           <Icono nombre="descargar" className="h-3.5 w-3.5" /> {exportando ? "Generando…" : "Exportar PDF"}
         </button>
@@ -403,10 +528,21 @@ export function DocumentoFinal({
         </p>
       )}
 
+      {advertencias.length > 0 && (
+        <div className="shrink-0 rounded-xl border border-mora/25 bg-mora/[0.06] px-3 py-2 text-[11.5px] text-black/75">
+          <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
+            <span className="inline-flex items-center gap-1 font-semibold text-mora">
+              <Icono nombre="alerta" className="h-3.5 w-3.5" /> Revisión previa:
+            </span>
+            <span>{advertencias.join(" · ")}</span>
+          </div>
+        </div>
+      )}
+
       <div className="grid min-h-0 flex-1 gap-3 lg:grid-cols-[340px_1fr]">
         <aside
           aria-label="Configuración del documento final"
-          className="flex min-h-0 flex-col gap-2 overflow-y-auto pr-0.5"
+          className="flex max-h-[42vh] min-h-0 flex-col gap-2 overflow-y-auto pr-0.5 lg:max-h-none"
         >
           <AcordeonFormal
             titulo="1. Identidad institucional"
@@ -415,7 +551,9 @@ export function DocumentoFinal({
             onAlternar={() => setPanelAbierto((p) => (p === "identidad" ? null : "identidad"))}
           >
             <p className="text-[10.5px] leading-relaxed text-black/55">
-              Se guarda para todo el proyecto y se refleja en Macro, Meso y Micro.
+              {esMultiMarco
+                ? `Se guarda para «${marcoActual?.nombre || "este marco"}» y sus programas y asignaturas.`
+                : "Se guarda para todo el proyecto y se refleja en Macro, Meso y Micro."}
             </p>
             <div className="space-y-1.5">
               <div>
@@ -449,6 +587,21 @@ export function DocumentoFinal({
                     className="bg-white text-[12px]"
                   />
                 </div>
+              </div>
+              <div className="flex flex-wrap gap-1.5">
+                <BotonMini
+                  icono="check"
+                  onClick={() => {
+                    const ok = guardarIdentidadPredeterminada(identidad);
+                    setAviso(
+                      ok
+                        ? "Identidad guardada como predeterminada para futuros proyectos."
+                        : "No se pudo guardar en este navegador."
+                    );
+                  }}
+                >
+                  Guardar como predeterminada
+                </BotonMini>
               </div>
             </div>
 
@@ -486,12 +639,12 @@ export function DocumentoFinal({
                       onClick={() => setIdentidad((prev) => ({ ...prev, tamanoLogo: opcion.valor as TamanoLogoFormal }))}
                       className={`rounded-lg border px-1.5 py-1 text-center transition-colors ${
                         actual
-                          ? "border-[#B25D3E] bg-[#B25D3E]/10 font-semibold text-[#8F4329]"
-                          : "border-black/10 bg-black/[0.02] text-black/70 hover:border-black/25"
+                          ? "border-terracotta bg-terracotta/15 font-semibold text-terracotta"
+                          : "border-black/15 bg-black/[0.02] text-black/75 hover:border-black/30"
                       }`}
                     >
                       <span className="block text-[10.5px] leading-tight">{opcion.etiqueta}</span>
-                      <span className="block font-mono text-[9.5px] text-black/45">{opcion.pt} pt</span>
+                      <span className="block font-mono text-[9.5px] text-black/65">{opcion.pt} pt</span>
                     </button>
                   );
                 })}
@@ -570,7 +723,7 @@ export function DocumentoFinal({
                     setConfig((prev) => ({ ...prev, estadoDocumento: e.target.value as EstadoDocumentoFormal }))
                   }
                   aria-label="Estado formal del documento"
-                  className="w-full rounded-lg border border-black/10 bg-white px-2.5 py-1.5 text-[12px] focus:outline-none"
+                  className="w-full rounded-lg border border-black/15 bg-white px-2.5 py-1.5 text-[12px] focus-visible:border-terracotta focus-visible:ring-2 focus-visible:ring-terracotta/25"
                 >
                   <option value="borrador">Borrador</option>
                   <option value="en_revision">En revisión</option>
@@ -646,7 +799,7 @@ export function DocumentoFinal({
                       setConfig((prev) => ({ ...prev, ubicacionHistorial: e.target.value as "inicio" | "final" }))
                     }
                     aria-label="Ubicación del historial de cambios"
-                    className="rounded-lg bg-black/[0.04] px-2 py-1 text-[11px] focus:outline-none"
+                    className="rounded-lg border border-black/10 bg-black/[0.04] px-2 py-1 text-[11px] focus-visible:border-terracotta focus-visible:ring-2 focus-visible:ring-terracotta/25"
                   >
                     <option value="inicio">Al inicio</option>
                     <option value="final">Al final</option>
@@ -756,33 +909,33 @@ export function DocumentoFinal({
                 {config.firmantes.map((f, i) => (
                   <div key={f.id} className="space-y-1 rounded-xl border border-black/[0.07] bg-white p-2">
                     <div className="flex items-center gap-1">
-                      <span className="font-mono text-[10px] text-black/40">Firma {i + 1}</span>
+                      <span className="font-mono text-[10px] text-black/60">Firma {i + 1}</span>
                       <span className="flex-1" />
                       <button
                         type="button"
                         onClick={() => moverFirmante(i, -1)}
                         disabled={i === 0}
                         aria-label={`Subir firma ${i + 1}`}
-                        className="rounded px-1.5 py-0.5 text-[11px] text-black/50 hover:bg-black/[0.05] disabled:opacity-30"
+                        className="inline-flex h-7 w-7 items-center justify-center rounded text-black/65 hover:bg-black/[0.06] disabled:opacity-35"
                       >
-                        ↑
+                        <Icono nombre="flechaArriba" className="h-3.5 w-3.5" />
                       </button>
                       <button
                         type="button"
                         onClick={() => moverFirmante(i, 1)}
                         disabled={i === config.firmantes.length - 1}
                         aria-label={`Bajar firma ${i + 1}`}
-                        className="rounded px-1.5 py-0.5 text-[11px] text-black/50 hover:bg-black/[0.05] disabled:opacity-30"
+                        className="inline-flex h-7 w-7 items-center justify-center rounded text-black/65 hover:bg-black/[0.06] disabled:opacity-35"
                       >
-                        ↓
+                        <Icono nombre="flechaAbajo" className="h-3.5 w-3.5" />
                       </button>
                       <button
                         type="button"
                         onClick={() => quitarFirmante(f.id)}
                         aria-label={`Quitar firma ${i + 1}`}
-                        className="rounded-full p-1 text-black/30 hover:text-terracotta"
+                        className="inline-flex h-7 w-7 items-center justify-center rounded-full text-black/55 hover:bg-black/[0.05] hover:text-terracotta"
                       >
-                        <Icono nombre="papelera" className="h-3 w-3" />
+                        <Icono nombre="papelera" className="h-3.5 w-3.5" />
                       </button>
                     </div>
                     <Campo
@@ -813,7 +966,7 @@ export function DocumentoFinal({
                     Añadir firma
                   </BotonMini>
                   <BotonMini
-                    icono="deshacer"
+                    icono="reintentar"
                     onClick={() =>
                       setConfig((prev) => ({ ...prev, firmantes: firmantesSugeridosPorNivel(nivel) }))
                     }
@@ -874,184 +1027,30 @@ export function DocumentoFinal({
           </AcordeonFormal>
 
           <p className="px-1 text-[10.5px] leading-relaxed text-black/50">
-            Maqueta formal de referencia; no sustituye el manual oficial de una institución. Los cambios se guardan automáticamente en el proyecto.
+            Maqueta formal de referencia; no sustituye el manual oficial de una institución. Los cambios se guardan
+            automáticamente en el proyecto.
           </p>
         </aside>
 
         <section
+          ref={previewContenedorRef}
           aria-label="Vista previa del documento formal"
           className="min-h-0 overflow-auto rounded-[18px] border border-white/60 bg-black/[0.04] p-4"
         >
           <div className="mx-auto flex w-fit flex-col items-center gap-4">
             {paginas.map((pagina, index) => (
-              <PaginaFormal
+              <PaginaFormalPreview
                 key={`${documento.id}-${index}`}
                 pagina={pagina}
                 numero={index + 1}
                 total={paginas.length}
                 activos={kit.activos}
+                escala={escalaPreview}
               />
             ))}
           </div>
         </section>
       </div>
     </div>
-  );
-}
-
-function MarcaFija({
-  titulo,
-  ayuda,
-  activo,
-  tipo,
-  inputRef,
-  subiendo,
-  onArchivo,
-  onQuitar
-}: {
-  titulo: string;
-  ayuda: string;
-  activo: BrandKit["activos"][number] | null;
-  tipo: TipoMarca;
-  inputRef: { current: HTMLInputElement | null };
-  subiendo: boolean;
-  onArchivo: (archivo: File) => void;
-  onQuitar: () => void;
-}) {
-  return (
-    <div className="rounded-xl border border-black/10 bg-white px-2.5 py-2">
-      <h3 className="text-[11px] font-semibold">{titulo}</h3>
-      <p className="text-[10px] text-black/50">{ayuda}</p>
-      {activo ? (
-        <div className="mt-1.5 flex items-center gap-2">
-          {/* eslint-disable-next-line @next/next/no-img-element */}
-          <img src={activo.dataUrl} alt="" className="h-8 w-8 shrink-0 rounded bg-black/[0.03] object-contain" />
-          <span className="min-w-0 flex-1 truncate text-[11px]">{activo.nombre}</span>
-          <BotonMini onClick={() => inputRef.current?.click()} disabled={subiendo}>
-            {subiendo ? "Cargando…" : "Cambiar"}
-          </BotonMini>
-          <BotonMini onClick={onQuitar} disabled={subiendo}>
-            Quitar
-          </BotonMini>
-        </div>
-      ) : (
-        <div className="mt-1.5">
-          <BotonMini onClick={() => inputRef.current?.click()} disabled={subiendo}>
-            {subiendo ? "Cargando…" : `Cargar ${tipo === "logo_secundario" ? "logo secundario" : tipo}`}
-          </BotonMini>
-        </div>
-      )}
-      <input
-        ref={inputRef}
-        type="file"
-        accept="image/png,image/jpeg,image/webp,image/svg+xml"
-        className="hidden"
-        aria-hidden="true"
-        tabIndex={-1}
-        onChange={(event) => {
-          const file = event.target.files?.[0];
-          event.target.value = "";
-          if (file) onArchivo(file);
-        }}
-      />
-    </div>
-  );
-}
-
-function PaginaFormal({
-  pagina,
-  numero,
-  total,
-  activos
-}: {
-  pagina: ReturnType<typeof maquetarDocumentoFormal>[number];
-  numero: number;
-  total: number;
-  activos: BrandKit["activos"];
-}) {
-  const activosPorId = new Map(activos.map((activo) => [activo.id, activo] as const));
-  return (
-    <article
-      className="relative shrink-0 overflow-hidden shadow-tarjeta"
-      style={{
-        width: `${pagina.ancho}pt`,
-        height: `${pagina.alto}pt`,
-        backgroundColor: "#FFFFFF",
-        color: "#111111"
-      }}
-      aria-label={`Página ${numero} de ${total}`}
-      role="document"
-    >
-      {pagina.elementos.map((elemento, index) => {
-        if (elemento.tipo === "rectangulo") {
-          return (
-            <div
-              key={index}
-              aria-hidden="true"
-              style={{
-                position: "absolute",
-                left: `${elemento.x}pt`,
-                top: `${elemento.y}pt`,
-                width: `${elemento.ancho}pt`,
-                height: `${elemento.alto}pt`,
-                boxSizing: "border-box",
-                backgroundColor: elemento.relleno ?? "transparent",
-                border: elemento.borde ? `${elemento.grosorBorde}pt solid ${elemento.borde}` : "none"
-              }}
-            />
-          );
-        }
-        if (elemento.tipo === "imagen") {
-          const activo = activosPorId.get(elemento.activoId);
-          if (!activo) return null;
-          return (
-            // eslint-disable-next-line @next/next/no-img-element
-            <img
-              key={index}
-              src={activo.dataUrl}
-              alt=""
-              style={{
-                position: "absolute",
-                left: `${elemento.x}pt`,
-                top: `${elemento.y}pt`,
-                width: `${elemento.ancho}pt`,
-                height: `${elemento.alto}pt`,
-                objectFit: "contain"
-              }}
-            />
-          );
-        }
-        return (
-          <div
-            key={index}
-            style={{
-              position: "absolute",
-              left: `${elemento.x}pt`,
-              top: `${elemento.y}pt`,
-              width: `${elemento.ancho}pt`,
-              height: `${elemento.alto}pt`,
-              display: "flex",
-              alignItems: "center",
-              justifyContent:
-                elemento.alineacion === "center"
-                  ? "center"
-                  : elemento.alineacion === "right"
-                    ? "flex-end"
-                    : "flex-start",
-              overflow: "hidden",
-              whiteSpace: "nowrap",
-              fontFamily: "Arial, Helvetica, sans-serif",
-              fontSize: `${elemento.tamano}pt`,
-              fontWeight: elemento.negrita ? 700 : 400,
-              fontStyle: elemento.cursiva ? "italic" : "normal",
-              color: elemento.color,
-              lineHeight: `${elemento.alto}pt`
-            }}
-          >
-            {elemento.texto}
-          </div>
-        );
-      })}
-    </article>
   );
 }

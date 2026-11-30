@@ -118,52 +118,42 @@ El Micro canónico sigue en [schema.ts](lib/schema.ts). Conserva las ocho seccio
 
 ```text
 app/
-  page.tsx                       chat-first, enrutador, adjuntos PDF, guardado V3,
-                                 espacios trabajo/proyecto (hub de gestión) y modo diseño
-  api/chat/route.ts              proxy SSE, ramas inicio/Micro/Macro/Meso, evidencia PDF,
-                                 estado de avance inyectado y clave BYOK por llamada
-  api/salud/route.ts             GET valida la clave del servidor; POST prueba la del docente
+  page.tsx                       orquesta espacios trabajo/proyecto, documento formal y hooks
+  api/chat/route.ts              proxy SSE, maxDuration=60, validación módulo, evidencia PDF, clave BYOK
+  api/salud/route.ts             GET valida clave servidor (con rate-limit); POST prueba clave docente
+hooks/
+  useProyectoStore.ts            estado V3, auto-guardado, historial deshacer IA, vínculos e importación
+  useChatCurricular.ts           streaming SSE con abort/timeout, CRLF y flujo de confirmación nuevo doc
+  useAdjuntosPdf.ts              lectura local PDF.js, validación 3 años y chips de adjuntos
+  useClaveIA.ts                  gestión BYOK en sessionStorage y diagnóstico /api/salud
+  useExportacion.ts              copia Markdown y descarga PDF por nivel y expediente conjunto
+  useNube.ts                     sesión Supabase, insignia de cambios sin subir y detección de conflicto
 components/
-  Chat.tsx                       hilo y compositor con botón «+», menú y chips de PDF
-  Proyecto.tsx                   espacio Proyecto: documento en trabajo, expediente,
-                                 catálogo, respaldo, nube, asistente y empezar de cero
+  BarraSuperior.tsx              selector rápido de documentos, + Nuevo sin clave, insignia nube y acciones
+  ChatPanel.tsx                  chat lateral/limpio con botón «Deshacer turno IA»
+  Chat.tsx                       hilo y compositor con botón «+» (Escape/foco), menú y chips de PDF
+  Proyecto.tsx                   mapa jerárquico Marco→Programa→Asignatura, catálogo, respaldo/fusión, nube
   BotonTema.tsx                  toggle claro/oscuro (compartido por trabajo y proyecto)
   Catalogo.tsx                   catálogo: buscar/abrir/duplicar/finalizar
   ClaveIA.tsx                    panel BYOK (guardar/probar/olvidar)
   Nube.tsx                       panel Supabase (enlace mágico, subir/bajar)
-  DocumentoFinal.tsx             entrega 1: vista formal de solo lectura, tablas Carta
-                                 apaisada y marca fija (logo repetido/membrete portada) ; PDF fiel al layout compartido
-  ficha/Indice.tsx               índice de secciones con estado (compartido, genérico)
-  ficha/Microcurriculo.tsx       editor de la asignatura existente (índice + exclusiva)
-  ficha/Marco.tsx                editor del marco institucional (índice + exclusiva)
-  ficha/Meso.tsx                 editor del programa y vínculos (índice + exclusiva)
-  ficha/Seccion.tsx              acordeón controlado del Micro (abierta/onAlternar)
-  ficha/Campos.tsx               controles editables reutilizables
-  ficha/Citas.tsx                editor compartido de citas y afirmaciones Macro/Meso
+  DocumentoFinal.tsx             vista formal con zoom, chequeo previo, PDF vectorial y Word (.doc)
+  documento/                     MarcaFija, PaginaFormalPreview, imagenNavegador y predeterminadosFormal
+  ficha/AcordeonSeccion.tsx      acordeón exclusivo compartido por Macro, Meso y Micro
+  ficha/Citas.tsx                editor de citas + ListaAfirmaciones compartida con confirmación en lote
+  ficha/Campos.tsx               Campo, Area, Numero, ListaTextos, BotonMini y ChipInput compartido
+  ficha/Microcurriculo.tsx       editor de asignatura con vínculo directo a Programa
+  ficha/micro/                   secciones modulares (Identificacion, Contenido, Secuencia, Evaluacion, MetodologiaBibliografia)
+  ficha/Marco.tsx / Meso.tsx     editores institucional y de programa con trazabilidad
 lib/
-  schema.ts                      contrato Micro + carga horaria/trabajos independientes (106 pruebas)
-  proyecto.ts                    agregado V3 (con brandKits/disenos), guardas y migración
-  diseno.ts                      plantillas, kit de marca, bloques, refs + `micro.secuencia` (13 pruebas)
-  documentoFinal.ts              fachada de plantilla formal; `documentoFormal.ts` construye
-                                 tablas con todos los datos (incluida secuencia y citas)
-  maquetadorDocumentoFormal.ts   Carta apaisada, tablas, encabezado/logo repetido, membrete
-                                 solo portada, folio; mismo layout para preview y PDF
-  exportarDocumentoFormalPdf.ts  emisor PDF vectorial para la maqueta formal
-  exportarDisenoPdf.ts           motor legado conservado para leer pruebas/diseños anteriores (11 pruebas) + bloqueId/zona
-  documentoFinal.test.ts         7 pruebas del formato formal
-  catalogo.ts                    reutilización: buscar/duplicar/finalizar (5 pruebas)
-  clave.ts                       BYOK: sesión + resolución de clave (3 pruebas)
-  respaldo.ts                    respaldo JSON validado (4 pruebas)
-  nube.ts                        Supabase: fila por docente, subir/bajar (3 pruebas)
-  pdf.ts                         validación, año/antigüedad, extractos y worker local (8 pruebas)
-  inicio.ts / promptInicio.ts    enrutador por intención + heurística de cambio (5 pruebas)
-  macro.ts / meso.ts              lógica pura por nivel (31/24 pruebas) + fuentes por pedido
-  exportar*.ts                   texto plano y Markdown por nivel + expediente conjunto
-  estadoMicro/Macro/Meso.ts      puentes puros vista ↔ agregado V3
-  persistencia.ts                migración/guardado local transaccional
-  alineaciones.ts                definir/quitar/matriz de alineaciones
-supabase/migraciones/001_proyectos.sql   tabla proyectos + RLS por propietario
-docs/NUBE.md                     guía para activar la nube con cuenta propia
+  schema.ts + micro/*            contrato Micro descompuesto (tipos, analizar, normalizar)
+  utilidades.ts / parseoIA.ts    coerciones, JSON truncado y helpers de afirmaciones compartidos
+  pdfCore.ts / imagenPdf.ts      primitivas PDF de bajo nivel y rasterización segura (JPEG + SVG)
+  marca.ts / diseno.ts           BrandKit, SVG seguro y compatibilidad V3 sin código muerto de estudio
+  exportarWord.ts                generación Word (.doc HTML compatible) desde DocumentoFormal
+  documentoFinal.ts              fachada formal + maquetadorDocumentoFormal.ts + exportarDocumentoFormalPdf.ts
+  seguridadHttp.ts               validación mismo origen, limitador tasa acotado y JSON acotado
+supabase/migraciones/001_proyectos.sql   tabla proyectos, tope 10 MB, trigger actualizado_en y RLS
 ```
 
 ## 5. Verificación comprobada

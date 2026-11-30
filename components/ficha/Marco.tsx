@@ -3,9 +3,10 @@
 import { useEffect, useState } from "react";
 
 import { Icono } from "@/components/Icono";
+import { AcordeonSeccion } from "@/components/ficha/AcordeonSeccion";
 import { IndiceSecciones } from "@/components/ficha/Indice";
 import { BotonMini, Campo, Rotulo } from "@/components/ficha/Campos";
-import { AfirmacionEditor } from "@/components/ficha/Citas";
+import { ListaAfirmaciones } from "@/components/ficha/Citas";
 import {
   ETIQUETA_ESTADO_MARCO,
   LIMITES_MACRO,
@@ -59,112 +60,19 @@ function SeccionMarco({
   onAlternar: () => void;
   children: React.ReactNode;
 }) {
-
   return (
-    <section
-      id={`seccion-marco-${id}`}
-      aria-label={ETIQUETA_SECCION_MACRO[id]}
-      className={`scroll-mt-4 overflow-hidden rounded-[18px] border bg-crema shadow-lienzo transition-colors ${
-        activa ? "border-pebble/50 ring-1 ring-pebble/30" : "border-white/60"
-      }`}
+    <AcordeonSeccion
+      domId={`seccion-marco-${id}`}
+      titulo={ETIQUETA_SECCION_MACRO[id]}
+      descripcion={DESCRIPCION_SECCION_MACRO[id]}
+      completa={completa}
+      activa={activa}
+      resumen={resumen}
+      abierta={abierta}
+      onAlternar={onAlternar}
     >
-      <h2>
-        <button
-          type="button"
-          onClick={onAlternar}
-          aria-expanded={abierta}
-          className="flex w-full items-center gap-2.5 px-4 py-3 text-left"
-        >
-          <Icono
-            nombre="chevron"
-            className={`h-4 w-4 shrink-0 text-black/40 transition-transform ${abierta ? "rotate-90" : ""}`}
-          />
-          <span
-            className={`flex h-4 w-4 shrink-0 items-center justify-center rounded-full border ${
-              completa ? "border-rainfall bg-rainfall text-white" : "border-black/20 text-transparent"
-            }`}
-            aria-hidden="true"
-          >
-            <Icono nombre="check" className="h-2.5 w-2.5" />
-          </span>
-          <span className="min-w-0 flex-1">
-            <span className="flex flex-wrap items-baseline gap-x-2">
-              <span className="font-display text-sm font-semibold tracking-tight">{ETIQUETA_SECCION_MACRO[id]}</span>
-              <span className="truncate text-[11px] text-black/45">{resumen}</span>
-            </span>
-            {!abierta && !completa && (
-              <span className="mt-0.5 block truncate text-[11px] text-black/35">{DESCRIPCION_SECCION_MACRO[id]}</span>
-            )}
-          </span>
-          <span className="sr-only">{completa ? "Sección completa" : "Sección pendiente"}</span>
-        </button>
-      </h2>
-
-      {abierta && <div className="space-y-3 border-t border-black/[0.07] p-4">{children}</div>}
-    </section>
-  );
-}
-
-/* ------------------------------------------------------------------ */
-/* Afirmaciones con confirmación del docente y citas a fuentes         */
-/* ------------------------------------------------------------------ */
-
-function ListaAfirmaciones({
-  etiqueta,
-  items,
-  fuentes,
-  onChange,
-  max,
-  placeholder
-}: {
-  etiqueta: string;
-  items: AfirmacionCurricular[];
-  fuentes: FuenteCurricular[];
-  onChange: (v: AfirmacionCurricular[]) => void;
-  max: number;
-  placeholder: string;
-}) {
-  return (
-    <div>
-      <Rotulo>{etiqueta}</Rotulo>
-      {items.length === 0 && (
-        <p className="mt-1 rounded-xl border border-dashed border-black/15 px-3 py-3 text-center text-[12px] text-black/45">
-          Sin {etiqueta.toLowerCase()} todavía. Pedilos al asistente o creá el primero.
-        </p>
-      )}
-      <ul className="mt-1.5 space-y-1.5">
-        {items.map((a, i) => (
-          <AfirmacionEditor
-            key={a.id}
-            afirmacion={a}
-            indice={i}
-            fuentes={fuentes}
-            onChange={(nueva) => onChange(items.map((x, j) => (j === i ? nueva : x)))}
-            onQuitar={() => onChange(items.filter((_, j) => j !== i))}
-          />
-        ))}
-      </ul>
-      <div className="mt-2">
-        <BotonMini
-          onClick={() =>
-            onChange([
-              ...items,
-              {
-                id: `nueva-${Date.now()}-${items.length}`,
-                texto: "",
-                origen: "docente",
-                estado: "sin_confirmar",
-                citas: []
-              }
-            ])
-          }
-          disabled={items.length >= max}
-        >
-          Añadir
-        </BotonMini>
-      </div>
-      <p className="mt-1 px-2 text-[11px] text-black/40">{placeholder}</p>
-    </div>
+      {children}
+    </AcordeonSeccion>
   );
 }
 
@@ -193,7 +101,7 @@ function FuenteEditor({
   return (
     <li className="rounded-xl border border-black/[0.07] bg-white p-2.5">
       <div className="flex items-center gap-1.5">
-        <span className="font-mono text-[10px] text-black/35">{String(indice + 1).padStart(2, "0")}</span>
+        <span className="font-mono text-[10px] text-black/60">{String(indice + 1).padStart(2, "0")}</span>
         <Campo
           valor={fuente.titulo}
           onChange={(titulo) => onChange({ ...fuente, titulo })}
@@ -205,9 +113,9 @@ function FuenteEditor({
           type="button"
           onClick={onQuitar}
           aria-label={`Quitar fuente ${indice + 1}`}
-          className="shrink-0 rounded-full p-1 text-black/25 hover:text-terracotta"
+          className="inline-flex h-7 w-7 shrink-0 items-center justify-center rounded-full text-black/55 hover:bg-black/[0.05] hover:text-terracotta"
         >
-          <Icono nombre="papelera" className="h-3 w-3" />
+          <Icono nombre="papelera" className="h-3.5 w-3.5" />
         </button>
       </div>
       <div className="mt-1.5 grid gap-1.5 sm:grid-cols-2">
@@ -217,7 +125,7 @@ function FuenteEditor({
             value={fuente.tipo}
             onChange={(e) => onChange({ ...fuente, tipo: e.target.value as TipoFuenteCurricular })}
             aria-label={`Tipo de la fuente ${indice + 1}`}
-            className="rounded-full bg-black/[0.04] px-2 py-1 text-[11px] focus:outline-none"
+            className="rounded-full border border-black/10 bg-black/[0.04] px-2 py-1 text-[11px] focus-visible:border-terracotta focus-visible:ring-2 focus-visible:ring-terracotta/25"
           >
             {TIPOS_FUENTE.map((t) => (
               <option key={t.valor} value={t.valor}>
@@ -267,27 +175,50 @@ export function MarcoFicha({
   const enFoco =
     activa ?? (SECCIONES_PROGRESO.find((s) => !seccionMacroCompleta(marco, s)) as SeccionMacro | undefined) ?? null;
   const sinConfirmar = afirmacionesSinConfirmar(marco);
-  /* Acordeón exclusivo: una sola sección abierta. El asistente la cambia
-     cuando trabaja en otra; el docente elige desde el índice o el cabezal. */
-  const [abierta, setAbierta] = useState<SeccionMacro | null>(enFoco);
+  /* Varias secciones abiertas a la vez para comparar identidad, principios, orientaciones y fuentes. */
+  const [abiertas, setAbiertas] = useState<Set<SeccionMacro>>(() => new Set(enFoco ? [enFoco] : []));
   useEffect(() => {
-    if (activa !== null) setAbierta(activa);
+    if (activa !== null) {
+      setAbiertas((prev) => {
+        if (prev.has(activa)) return prev;
+        const next = new Set(prev);
+        next.add(activa);
+        return next;
+      });
+    }
   }, [activa]);
   function alternarSeccion(id: SeccionMacro) {
-    setAbierta((a) => (a === id ? null : id));
+    setAbiertas((prev) => {
+      const next = new Set(prev);
+      if (next.has(id)) next.delete(id);
+      else next.add(id);
+      return next;
+    });
   }
   function elegirSeccion(id: SeccionMacro) {
-    setAbierta(id);
-    requestAnimationFrame(() => {
-      document.getElementById(`seccion-marco-${id}`)?.scrollIntoView({ behavior: "smooth", block: "nearest" });
+    setAbiertas((prev) => {
+      if (prev.has(id)) return prev;
+      const next = new Set(prev);
+      next.add(id);
+      return next;
     });
+    requestAnimationFrame(() => {
+      const reducir = window.matchMedia?.("(prefers-reduced-motion: reduce)").matches;
+      document
+        .getElementById(`seccion-marco-${id}`)
+        ?.scrollIntoView({ behavior: reducir ? "auto" : "smooth", block: "nearest" });
+    });
+  }
+  const todasAbiertas = abiertas.size === ORDEN_DOCUMENTO.length;
+  function alternarTodas() {
+    setAbiertas(todasAbiertas ? new Set() : new Set(ORDEN_DOCUMENTO));
   }
 
   const conEstado = (id: SeccionMacro) => ({
     id,
     completa: seccionMacroCompleta(marco, id, fuentes.length),
     activa: enFoco === id,
-    abierta: abierta === id,
+    abierta: abiertas.has(id),
     onAlternar: () => alternarSeccion(id),
     resumen: resumenSeccionMacro(marco, id, fuentes.length)
   });
@@ -343,16 +274,19 @@ export function MarcoFicha({
           id,
           etiqueta: ETIQUETA_SECCION_MACRO[id],
           completa: seccionMacroCompleta(marco, id, fuentes.length),
-          enFoco: enFoco === id
+          enFoco: enFoco === id,
+          abierta: abiertas.has(id)
         }))}
         onElegir={elegirSeccion}
+        todasAbiertas={todasAbiertas}
+        onAlternarTodas={alternarTodas}
       />
 
       {sinConfirmar > 0 && (
         <div className="flex flex-wrap gap-2">
           <span className="inline-flex items-center gap-1.5 rounded-full bg-mora/10 px-3 py-1.5 text-[11.5px] text-black/75">
             <Icono nombre="alerta" className="h-3.5 w-3.5 text-mora" />
-            {sinConfirmar} afirmación{sinConfirmar === 1 ? "" : "es"} como sugerencia de IA
+            {sinConfirmar} {sinConfirmar === 1 ? "afirmación" : "afirmaciones"} como sugerencia de IA
           </span>
         </div>
       )}
@@ -425,7 +359,7 @@ export function MarcoFicha({
                 value={marco.estado}
                 onChange={(e) => cambiarMarco({ estado: e.target.value as EstadoMarco })}
                 aria-label="Estado del marco"
-                className="w-full rounded-lg bg-black/[0.04] px-2 py-1.5 text-[13px] focus:outline-none"
+                className="w-full rounded-lg border border-black/10 bg-black/[0.04] px-2 py-1.5 text-[13px] focus-visible:border-terracotta focus-visible:ring-2 focus-visible:ring-terracotta/25"
               >
                 {(["borrador", "vigente", "archivado"] as EstadoMarco[]).map((e) => (
                   <option key={e} value={e}>
@@ -445,7 +379,7 @@ export function MarcoFicha({
           fuentes={fuentes}
           onChange={(principios) => cambiarMarco({ principios })}
           max={LIMITES_MACRO.principios}
-          placeholder="Los principios propuestos por la IA nacen como sugerencia: confirmalos uno por uno."
+          placeholder="Los principios propuestos por la IA nacen como sugerencia: confírmalos uno por uno o en lote."
         />
       </SeccionMarco>
 
@@ -463,7 +397,7 @@ export function MarcoFicha({
       <SeccionMarco {...conEstado("fuentes")}>
         {fuentes.length === 0 && (
           <p className="rounded-xl border border-dashed border-black/15 px-3 py-4 text-center text-[12px] text-black/45">
-            Sin fuentes registradas. Solo sumá documentos que aportaste o que puedas verificar.
+            Sin fuentes registradas. Solo suma documentos que aportaste o que puedas verificar.
           </p>
         )}
         <ul className="space-y-2">
@@ -473,7 +407,30 @@ export function MarcoFicha({
               fuente={f}
               indice={i}
               onChange={(nueva) => onChange({ marco, fuentes: fuentes.map((x, j) => (j === i ? nueva : x)) })}
-              onQuitar={() => onChange({ marco, fuentes: fuentes.filter((_, j) => j !== i) })}
+              onQuitar={() => {
+                const quitarId = f.id;
+                const limpiar = (lista: MarcoEducativoInstitucional["principios"]) =>
+                  lista.map((a) => {
+                    const citas = a.citas.filter((c) => c.fuenteId !== quitarId);
+                    if (citas.length === a.citas.length) return a;
+                    return {
+                      ...a,
+                      citas,
+                      ...(citas.length === 0 && a.origen === "documento" ? { origen: "docente" as const } : {}),
+                      ...(citas.length === 0 && a.estado === "contrastado_con_fuente"
+                        ? { estado: "sin_confirmar" as const }
+                        : {})
+                    };
+                  });
+                onChange({
+                  marco: {
+                    ...marco,
+                    principios: limpiar(marco.principios),
+                    afirmaciones: limpiar(marco.afirmaciones)
+                  },
+                  fuentes: fuentes.filter((_, j) => j !== i)
+                });
+              }}
             />
           ))}
         </ul>

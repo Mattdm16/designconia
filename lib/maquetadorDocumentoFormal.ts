@@ -32,21 +32,20 @@ function envolver(texto: string, ancho: number, tamano: number, negrita: boolean
       continue;
     }
     let actual = "";
+    const emitirPalabra = (palabra: string) => {
+      let resto = palabra;
+      while (resto.length > max) {
+        salida.push(resto.slice(0, max));
+        resto = resto.slice(max);
+      }
+      actual = resto;
+    };
     for (const palabra of limpio.split(/\s+/)) {
-      if (!actual) {
-        if (palabra.length <= max) actual = palabra;
-        else {
-          let resto = palabra;
-          while (resto.length > max) {
-            salida.push(resto.slice(0, max));
-            resto = resto.slice(max);
-          }
-          actual = resto;
-        }
-      } else if (`${actual} ${palabra}`.length <= max) actual += ` ${palabra}`;
+      if (!actual) emitirPalabra(palabra);
+      else if (`${actual} ${palabra}`.length <= max) actual += ` ${palabra}`;
       else {
         salida.push(actual);
-        actual = palabra;
+        emitirPalabra(palabra);
       }
     }
     if (actual) salida.push(actual);
@@ -318,7 +317,13 @@ export function maquetarDocumentoFormal(documento: DocumentoFormal): PaginaForma
     drawRow(header, true, false);
     const rows = bloque.filas.length ? bloque.filas : [{ celdas: [{ texto: POR_DEFINIR }] }];
     for (const row of rows) {
-      const maxLines = Math.max(1, ...row.celdas.map((cell, i) => envolver(cell.texto, widths[i] - 2 * PADDING_CELDA, TAMANO_CUERPO, cell.rol === "etiqueta").length));
+      const maxLines = Math.max(
+        1,
+        ...widths.map((w, i) => {
+          const cell = row.celdas[i] ?? { texto: "" };
+          return envolver(cell.texto, w - 2 * PADDING_CELDA, TAMANO_CUERPO, cell.rol === "etiqueta").length;
+        })
+      );
       const estimate = maxLines * ALTO_LINEA + 2 * PADDING_CELDA;
       if (y + estimate > Y_FIN && y > yInicio) {
         nuevaPagina();

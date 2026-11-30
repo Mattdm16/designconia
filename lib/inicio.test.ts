@@ -3,7 +3,13 @@
  * Uso: node lib/inicio.test.ts
  */
 
-import { mencionaOtroNivel, nivelPedidoEnTexto, pideNuevoDocumento, parsearRespuestaInicio } from "./inicio.ts";
+import {
+  documentoPdfDifiereDelActual,
+  mencionaOtroNivel,
+  nivelPedidoEnTexto,
+  parsearRespuestaInicio,
+  pideNuevoDocumento
+} from "./inicio.ts";
 
 let total = 0;
 let fallos = 0;
@@ -69,10 +75,34 @@ caso("pideNuevoDocumento detecta arranques sin confundir ediciones", () => {
   assert(pideNuevoDocumento("crea un nuevo microcurrículo de Cálculo"), "nuevo microcurrículo");
   assert(pideNuevoDocumento("empecemos un marco nuevo"), "empezar marco");
   assert(pideNuevoDocumento("crear una asignatura desde cero"), "crear asignatura");
+  assert(pideNuevoDocumento("quiero que me hagas el micro de esta materia"), "hagas el micro de esta materia");
   assert(!pideNuevoDocumento("corrige la justificación"), "editar no es nuevo");
+  assert(!pideNuevoDocumento("genera la secuencia didáctica de la unidad 1"), "generar sección no es nuevo");
   assert(!pideNuevoDocumento(""), "vacío no es nuevo");
   igual(nivelPedidoEnTexto("quiero un nuevo microcurrículo de Física"), "micro", "detecta microcurrículo");
   igual(nivelPedidoEnTexto("quiero otro documento de Física"), null, "genérico sin nivel");
+});
+
+caso("documentoPdfDifiereDelActual detecta cuando el PDF pertenece a otra asignatura", () => {
+  const pdf = [
+    {
+      titulo: "syllabus-prueba-ciencia-datos-2026",
+      extractos: ["(p. 1) Nombre de la asignatura: Ciencia de Datos Aplicada. Código: CDS-304."]
+    }
+  ];
+  assert(
+    documentoPdfDifiereDelActual("Administración", pdf, "quiero que me hagas el micro de esta materia"),
+    "Administración difiere de Ciencia de Datos"
+  );
+  assert(
+    !documentoPdfDifiereDelActual("Ciencia de Datos Aplicada", pdf, "extrae evaluación"),
+    "coincide con el documento abierto"
+  );
+  assert(
+    !documentoPdfDifiereDelActual("Administración", pdf, "añade esto a Administración"),
+    "el mensaje nombra explícitamente el documento actual"
+  );
+  assert(!documentoPdfDifiereDelActual("[por definir]", pdf, "extrae todo"), "borrador sin título real no dispara");
 });
 
 if (fallos > 0) {

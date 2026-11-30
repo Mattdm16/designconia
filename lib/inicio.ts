@@ -93,10 +93,16 @@ const NOMBRE_NIVEL: { re: RegExp; nivel: "macro" | "meso" | "micro" }[] = [
 ];
 
 export function nivelPedidoEnTexto(texto: string): "macro" | "meso" | "micro" | null {
+  let mejorNivel: "macro" | "meso" | "micro" | null = null;
+  let mejorIndice = Number.POSITIVE_INFINITY;
   for (const { re, nivel } of NOMBRE_NIVEL) {
-    if (re.test(texto)) return nivel;
+    const coincidencia = re.exec(texto);
+    if (coincidencia && coincidencia.index < mejorIndice) {
+      mejorIndice = coincidencia.index;
+      mejorNivel = nivel;
+    }
   }
-  return null;
+  return mejorNivel;
 }
 
 export function mencionaOtroNivel(
@@ -109,8 +115,10 @@ export function mencionaOtroNivel(
 }
 
 const SUSTANTIVO_DOC = "(?:documento|doc|marco|programa|carrera|asignatura|materia|curso|micro(?:curr[ií]culo)?|meso(?:curr[ií]culo)?|macro(?:curr[ií]culo)?|ficha|borrador)";
+const VERBO_CREAR_DOC =
+  "(?:otro|otra|nuevo|nueva|empez|crear|crea|cree|empecemos|arrancar|hacer|hagas|haga|hagamos|haz|hazme|genera|genere|generar|arma|arme|armar|elabora|elabore|elaborar|redacta|redacte|redactar)";
 const PIDE_NUEVO = new RegExp(
-  `(?:(?:otro|otra|nuevo|nueva|empez|crear|crea|empecemos|arrancar|hacer)\\w*\\b.{0,40}\\b${SUSTANTIVO_DOC}\\b|\\b${SUSTANTIVO_DOC}\\b.{0,20}\\b(?:nuevo|nueva|otro|otra|desde cero)\\b)`,
+  `(?:(?:otro|otra|nuevo|nueva|empez|crear|crea|empecemos|arrancar|hacer)\\w*\\b.{0,40}\\b${SUSTANTIVO_DOC}\\b|\\b${SUSTANTIVO_DOC}\\b.{0,20}\\b(?:nuevo|nueva|otro|otra|desde cero)\\b|\\b${VERBO_CREAR_DOC}\\w*\\b.{0,35}\\b${SUSTANTIVO_DOC}\\b.{0,25}\\bde\\s+(?:esta\\s+materia|esta\\s+asignatura|este\\s+curso|este\\s+programa|este\\s+marco|este\\s+pdf|este\\s+documento|este\\s+syllabus)\\b)`,
   "i"
 );
 
@@ -121,4 +129,38 @@ const PIDE_NUEVO = new RegExp(
  */
 export function pideNuevoDocumento(texto: string): boolean {
   return PIDE_NUEVO.test(texto);
+}
+
+const STOPWORDS_TITULO = new Set(["para", "sobre", "desde", "hacia", "entre", "curso", "asignatura", "materia", "programa", "marco"]);
+
+function normalizarSimple(texto: string): string {
+  return texto
+    .toLowerCase()
+    .normalize("NFD")
+    .replace(/[\u0300-\u036f]/g, "");
+}
+
+/**
+ * Detecta si hay un documento abierto con nombre real y un PDF adjunto cuyo
+ * título/contenido no coincide ni con ese documento ni con la petición actual.
+ */
+export function documentoPdfDifiereDelActual(
+  tituloActual: string,
+  fuentesPdf: { titulo: string; extractos: string[] }[],
+  mensaje: string
+): boolean {
+  const limpio = tituloActual.trim();
+  if (!limpio || limpio === "[por definir]" || fuentesPdf.length === 0) return false;
+  const palabrasTitulo = normalizarSimple(limpio)
+    .split(/[^a-z0-9]+/)
+    .filter((w) => w.length >= 4 && !STOPWORDS_TITULO.has(w));
+  if (palabrasTitulo.length === 0) return false;
+
+  const normMensaje = normalizarSimple(mensaje);
+  if (palabrasTitulo.some((w) => normMensaje.includes(w))) return false;
+
+  const textoPdf = normalizarSimple(
+    fuentesPdf.map((f) => `${f.titulo} ${f.extractos.slice(0, 2).join(" ")}`).join(" ")
+  );
+  return !palabrasTitulo.some((w) => textoPdf.includes(w));
 }
