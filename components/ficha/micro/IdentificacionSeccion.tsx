@@ -202,9 +202,9 @@ export function IdentificacionSeccion({
         />
 
         {incompatibles.length > 0 && (
-          <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl bg-terracotta/10 px-3 py-2 text-[11.5px] text-black/80">
+          <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-red-500/40 bg-red-500/[0.11] px-3 py-2 text-[11.5px] text-red-950 dark:border-red-400/45 dark:bg-red-500/[0.14] dark:text-red-100">
             <span className="flex items-start gap-1.5">
-              <Icono nombre="alerta" className="mt-0.5 h-3.5 w-3.5 shrink-0 text-terracotta" />
+              <Icono nombre="alerta" className="mt-0.5 h-3.5 w-3.5 shrink-0 text-red-600 dark:text-red-300" />
               <span>
                 {numeroSemestreActual === 1
                   ? "En semestre 1 no corresponde exigir asignaturas previas:"

@@ -20,7 +20,9 @@ import {
   POR_DEFINIR,
   actividadesSinInstrumento,
   ajustarCortesA100,
+  herramientasNoDeclaradas,
   primeraIncompleta,
+  recursosSinUso,
   referenciasSinConfirmar,
   resumenSeccion,
   seccionCompleta,
@@ -115,6 +117,8 @@ export function MicrocurriculoFicha({
   const sinRa = unidadesSinResultados(micro);
   const sinSesiones = unidadesSinSesiones(micro);
   const sinInstrumento = actividadesSinInstrumento(micro);
+  const sinUsoRecursos = recursosSinUso(micro).length;
+  const faltanDeclarar = herramientasNoDeclaradas(micro).length;
   const horas =
     micro.ident.horas.teoricas + micro.ident.horas.practicas + micro.ident.horas.independientes;
 
@@ -198,30 +202,44 @@ export function MicrocurriculoFicha({
       sinConfirmar > 0 ||
       sinRa > 0 ||
       sinSesiones > 0 ||
-      sinInstrumento > 0 ? (
+      sinInstrumento > 0 ||
+      sinUsoRecursos > 0 ||
+      faltanDeclarar > 0 ? (
         <div className="flex flex-wrap gap-2">
           {micro.evaluacion.cortes.length > 0 && total !== 100 && (
-            <span className="inline-flex items-center gap-1.5 rounded-full bg-terracotta/10 px-3 py-1.5 text-[11.5px] text-black/75">
-              <Icono nombre="alerta" className="h-3.5 w-3.5 text-terracotta" />
+            <span className="inline-flex items-center gap-1.5 rounded-full border border-red-500/35 bg-red-500/12 px-3 py-1.5 text-[11.5px] font-medium text-red-800 dark:border-red-400/40 dark:bg-red-500/15 dark:text-red-200">
+              <Icono nombre="alerta" className="h-3.5 w-3.5 text-red-600 dark:text-red-300" />
               Evaluación suma <strong className="font-semibold tabular-nums">{total}%</strong>
             </span>
           )}
           {sinRa > 0 && (
-            <span className="inline-flex items-center gap-1.5 rounded-full bg-terracotta/10 px-3 py-1.5 text-[11.5px] text-black/75">
-              <Icono nombre="alerta" className="h-3.5 w-3.5 text-terracotta" />
+            <span className="inline-flex items-center gap-1.5 rounded-full border border-red-500/35 bg-red-500/12 px-3 py-1.5 text-[11.5px] font-medium text-red-800 dark:border-red-400/40 dark:bg-red-500/15 dark:text-red-200">
+              <Icono nombre="alerta" className="h-3.5 w-3.5 text-red-600 dark:text-red-300" />
               {sinRa} unidad{sinRa === 1 ? "" : "es"} sin resultados de aprendizaje
             </span>
           )}
           {sinSesiones > 0 && (
-            <span className="inline-flex items-center gap-1.5 rounded-full bg-terracotta/10 px-3 py-1.5 text-[11.5px] text-black/75">
-              <Icono nombre="alerta" className="h-3.5 w-3.5 text-terracotta" />
+            <span className="inline-flex items-center gap-1.5 rounded-full border border-red-500/35 bg-red-500/12 px-3 py-1.5 text-[11.5px] font-medium text-red-800 dark:border-red-400/40 dark:bg-red-500/15 dark:text-red-200">
+              <Icono nombre="alerta" className="h-3.5 w-3.5 text-red-600 dark:text-red-300" />
               {sinSesiones} unidad{sinSesiones === 1 ? "" : "es"} sin sesiones
             </span>
           )}
           {sinInstrumento > 0 && (
-            <span className="inline-flex items-center gap-1.5 rounded-full bg-terracotta/10 px-3 py-1.5 text-[11.5px] text-black/75">
-              <Icono nombre="alerta" className="h-3.5 w-3.5 text-terracotta" />
+            <span className="inline-flex items-center gap-1.5 rounded-full border border-red-500/35 bg-red-500/12 px-3 py-1.5 text-[11.5px] font-medium text-red-800 dark:border-red-400/40 dark:bg-red-500/15 dark:text-red-200">
+              <Icono nombre="alerta" className="h-3.5 w-3.5 text-red-600 dark:text-red-300" />
               {sinInstrumento} actividad{sinInstrumento === 1 ? "" : "es"} sin instrumento
+            </span>
+          )}
+          {sinUsoRecursos > 0 && (
+            <span className="inline-flex items-center gap-1.5 rounded-full border border-red-500/35 bg-red-500/12 px-3 py-1.5 text-[11.5px] font-medium text-red-800 dark:border-red-400/40 dark:bg-red-500/15 dark:text-red-200">
+              <Icono nombre="alerta" className="h-3.5 w-3.5 text-red-600 dark:text-red-300" />
+              {sinUsoRecursos} recurso{sinUsoRecursos === 1 ? "" : "s"} sin usar
+            </span>
+          )}
+          {faltanDeclarar > 0 && (
+            <span className="inline-flex items-center gap-1.5 rounded-full border border-red-500/35 bg-red-500/12 px-3 py-1.5 text-[11.5px] font-medium text-red-800 dark:border-red-400/40 dark:bg-red-500/15 dark:text-red-200">
+              <Icono nombre="alerta" className="h-3.5 w-3.5 text-red-600 dark:text-red-300" />
+              {faltanDeclarar} herramienta{faltanDeclarar === 1 ? "" : "s"} por declarar
             </span>
           )}
           {sinConfirmar > 0 && (

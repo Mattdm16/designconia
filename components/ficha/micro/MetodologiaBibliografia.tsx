@@ -252,6 +252,8 @@ export function BibliografiaSeccion({
   const pendientes = [...bibliografia.obligatorias, ...bibliografia.complementarias].filter(
     (r) => !r.confirmada
   ).length;
+  const sinUso = recursosSinUso(micro);
+  const faltantesEvaluacion = herramientasNoDeclaradas(micro);
 
   return (
     <div className="space-y-3">
@@ -287,6 +289,7 @@ export function BibliografiaSeccion({
         <ul className="mt-1 space-y-1">
           {bibliografia.recursos.map((r, i) => {
             const usos = usosDeRecurso(micro, r);
+            const sinUsar = Boolean(r.trim()) && usos === 0;
             return (
               <li key={i} className="flex items-center gap-1">
                 <input
@@ -299,11 +302,19 @@ export function BibliografiaSeccion({
                   }
                   aria-label={`Recurso ${i + 1}`}
                   placeholder="Base de datos, software, repositorio"
-                  className="min-w-0 flex-1 rounded-lg border border-black/10 bg-white/70 px-2 py-1 text-[12.5px] placeholder:text-black/50 hover:border-black/25 focus-visible:border-terracotta focus-visible:bg-white focus-visible:ring-2 focus-visible:ring-terracotta/25 focus-visible:outline-none"
+                  className={`min-w-0 flex-1 rounded-lg border px-2 py-1 text-[12.5px] placeholder:text-black/50 focus-visible:bg-white focus-visible:ring-2 focus-visible:outline-none ${
+                    sinUsar
+                      ? "border-red-500/45 bg-red-500/[0.06] hover:border-red-500/70 focus-visible:border-red-500 focus-visible:ring-red-500/25 dark:border-red-400/50 dark:bg-red-500/[0.08]"
+                      : "border-black/10 bg-white/70 hover:border-black/25 focus-visible:border-terracotta focus-visible:ring-terracotta/25"
+                  }`}
                 />
                 <span
                   className={`shrink-0 rounded-full px-2 py-0.5 text-[10px] font-medium ${
-                    usos > 0 ? "bg-rainfall/15 text-rainfall" : "bg-black/[0.06] text-black/65"
+                    usos > 0
+                      ? "bg-rainfall/15 text-rainfall"
+                      : sinUsar
+                        ? "border border-red-500/35 bg-red-500/15 font-semibold text-red-700 dark:border-red-400/40 dark:bg-red-500/20 dark:text-red-200"
+                        : "bg-black/[0.06] text-black/65"
                   }`}
                   title={usos > 0 ? "Aparece en actividades o sesiones" : "Declarada pero sin usar"}
                 >
@@ -331,23 +342,56 @@ export function BibliografiaSeccion({
             Añadir recurso
           </BotonMini>
         </div>
-        {recursosSinUso(micro).length > 0 && (
-          <p className="mt-1 rounded-xl bg-terracotta/[0.07] px-3 py-2 text-[11px] leading-relaxed text-black/70">
-            {recursosSinUso(micro).join(", ")}{" "}
-            {recursosSinUso(micro).length === 1 ? "está declarado" : "están declarados"} pero no aparece
-            {recursosSinUso(micro).length === 1 ? "" : "n"} en ninguna actividad ni sesión. Exige su uso en el
-            Sistema de evaluación (herramientas del entregable, con su instrumento y sus RA) o en una sesión: una
-            herramienta que no se usa no alinea nada.
-          </p>
+        {sinUso.length > 0 && (
+          <div
+            role="status"
+            className="mt-2 flex items-start gap-2 rounded-xl border border-red-500/40 bg-red-500/[0.11] px-3 py-2.5 text-[11.5px] leading-relaxed text-red-950 dark:border-red-400/45 dark:bg-red-500/[0.14] dark:text-red-100"
+          >
+            <Icono nombre="alerta" className="mt-0.5 h-4 w-4 shrink-0 text-red-600 dark:text-red-300" />
+            <p className="min-w-0 flex-1">
+              <strong className="font-semibold text-red-700 dark:text-red-200">
+                {sinUso.join(", ")}
+              </strong>{" "}
+              {sinUso.length === 1 ? "está declarado" : "están declarados"} pero no aparece
+              {sinUso.length === 1 ? "" : "n"} en ninguna actividad ni sesión. Exige su uso en el
+              Sistema de evaluación (herramientas del entregable, con su instrumento y sus RA) o en una sesión: una
+              herramienta que no se usa no alinea nada.
+            </p>
+          </div>
         )}
-        {herramientasNoDeclaradas(micro).length > 0 && (
-          <p className="mt-1 rounded-xl bg-terracotta/[0.07] px-3 py-2 text-[11px] leading-relaxed text-black/70">
-            {herramientasNoDeclaradas(micro).join(", ")}{" "}
-            {herramientasNoDeclaradas(micro).length === 1 ? "se exige" : "se exigen"} en la evaluación pero no
-            {herramientasNoDeclaradas(micro).length === 1 ? " está" : " están"} en esta lista.{" "}
-            {herramientasNoDeclaradas(micro).length === 1 ? "Declárala" : "Decláralas"} aquí para que el recurso
-            quede trazado.
-          </p>
+        {faltantesEvaluacion.length > 0 && (
+          <div
+            role="status"
+            className="mt-2 flex flex-wrap items-center justify-between gap-2 rounded-xl border border-red-500/40 bg-red-500/[0.11] px-3 py-2.5 text-[11.5px] leading-relaxed text-red-950 dark:border-red-400/45 dark:bg-red-500/[0.14] dark:text-red-100"
+          >
+            <div className="flex min-w-0 flex-1 items-start gap-2">
+              <Icono nombre="alerta" className="mt-0.5 h-4 w-4 shrink-0 text-red-600 dark:text-red-300" />
+              <p className="min-w-0">
+                <strong className="font-semibold text-red-700 dark:text-red-200">
+                  {faltantesEvaluacion.join(", ")}
+                </strong>{" "}
+                {faltantesEvaluacion.length === 1 ? "se exige" : "se exigen"} en la evaluación pero no
+                {faltantesEvaluacion.length === 1 ? " está" : " están"} en esta lista.{" "}
+                {faltantesEvaluacion.length === 1 ? "Declárala" : "Decláralas"} aquí para que el recurso
+                quede trazado.
+              </p>
+            </div>
+            {bibliografia.recursos.length < LIMITES.recursos && (
+              <button
+                type="button"
+                onClick={() => {
+                  const existentes = new Set(bibliografia.recursos.map((x) => x.trim().toLowerCase()));
+                  const porAgregar = faltantesEvaluacion.filter((x) => !existentes.has(x.trim().toLowerCase()));
+                  const combinados = [...bibliografia.recursos, ...porAgregar].slice(0, LIMITES.recursos);
+                  onChange({ ...bibliografia, recursos: combinados });
+                }}
+                className="inline-flex shrink-0 items-center gap-1 rounded-full border border-red-500/45 bg-red-600 px-3 py-1 text-[11px] font-medium text-white hover:bg-red-700 dark:border-red-400/50 dark:bg-red-500 dark:hover:bg-red-400"
+              >
+                <Icono nombre="mas" className="h-3 w-3" />
+                Añadir {faltantesEvaluacion.length === 1 ? "a la lista" : "faltantes"}
+              </button>
+            )}
+          </div>
         )}
       </div>
     </div>

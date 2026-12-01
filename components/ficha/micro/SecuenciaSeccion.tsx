@@ -396,10 +396,10 @@ export function SecuenciaSeccion({
               <strong className="font-mono tabular-nums">{declaradas.independientes}</strong> I
             </span>
             {difiere && (
-              <span className="inline-flex items-center gap-1 text-terracotta">
+              <span className="inline-flex items-center gap-1 font-medium text-red-600 dark:text-red-300">
                 <Icono nombre="alerta" className="h-3 w-3" />
                 no cuadra con la carga horaria
-                {faltantesCarga.length > 0 && <span className="font-medium">({faltantesCarga.join(", ")})</span>}
+                {faltantesCarga.length > 0 && <span className="font-semibold">({faltantesCarga.join(", ")})</span>}
               </span>
             )}
             {!difiere && !sinDeclarada && (

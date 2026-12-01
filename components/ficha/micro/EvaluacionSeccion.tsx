@@ -165,15 +165,15 @@ function CorteEditor({
                   </div>
                 )}
                 {Boolean(a.nombre.trim()) && a.mideIds.length === 0 && (
-                  <p className="mt-1 flex items-center gap-1 text-[10.5px] text-terracotta">
-                    <Icono nombre="alerta" className="h-3 w-3" /> Sin RA vinculado: no se sabe qué resultado mide
+                  <p className="mt-1 flex items-center gap-1 text-[10.5px] font-medium text-red-600 dark:text-red-300">
+                    <Icono nombre="alerta" className="h-3 w-3 shrink-0" /> Sin RA vinculado: no se sabe qué resultado mide
                   </p>
                 )}
               </div>
 
               {sinInstrumento && (
-                <p className="mt-1 flex items-center gap-1 pl-1 text-[10.5px] text-terracotta">
-                  <Icono nombre="alerta" className="h-3 w-3" /> Falta el instrumento con que se califica
+                <p className="mt-1 flex items-center gap-1 pl-1 text-[10.5px] font-medium text-red-600 dark:text-red-300">
+                  <Icono nombre="alerta" className="h-3 w-3 shrink-0" /> Falta el instrumento con que se califica
                 </p>
               )}
 
@@ -242,9 +242,9 @@ export function EvaluacionSeccion({
   return (
     <div>
       {descuadra && (
-        <div className="mb-2 flex flex-wrap items-center gap-2 rounded-xl bg-terracotta/10 px-3 py-2">
-          <Icono nombre="alerta" className="h-3.5 w-3.5 shrink-0 text-terracotta" />
-          <p className="min-w-0 flex-1 text-[12px] leading-relaxed text-black/75">
+        <div className="mb-2 flex flex-wrap items-center gap-2 rounded-xl border border-red-500/40 bg-red-500/[0.11] px-3 py-2 text-red-950 dark:border-red-400/45 dark:bg-red-500/[0.14] dark:text-red-100">
+          <Icono nombre="alerta" className="h-4 w-4 shrink-0 text-red-600 dark:text-red-300" />
+          <p className="min-w-0 flex-1 text-[12px] leading-relaxed">
             Los porcentajes suman <strong className="font-semibold tabular-nums">{total}%</strong> y deben sumar 100%.
           </p>
           <BotonMini onClick={onAjustar} tono="acento" icono="ajustar">
