@@ -12,10 +12,21 @@ import type { SupabaseClient } from "@supabase/supabase-js";
 
 import { esEstadoGuardadoV3, type EstadoGuardadoV3 } from "./proyecto.ts";
 
+/** Extrae el origin limpio (`https://xxxx.supabase.co`) aunque se haya pegado `/rest/v1` o barras finales. */
+export function normalizarUrlSupabase(raw: string | undefined): string {
+  const limpia = raw?.trim() ?? "";
+  if (!limpia) return "";
+  try {
+    return new URL(limpia).origin;
+  } catch {
+    return limpia.replace(/\/+$/, "");
+  }
+}
+
 /** El backend remoto está configurado (URL + clave pública). */
 export function nubeDisponible(): boolean {
   try {
-    return Boolean(process.env.NEXT_PUBLIC_SUPABASE_URL?.trim()) &&
+    return Boolean(normalizarUrlSupabase(process.env.NEXT_PUBLIC_SUPABASE_URL)) &&
       Boolean(process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY?.trim());
   } catch {
     return false;
@@ -26,7 +37,7 @@ let cliente: SupabaseClient | null = null;
 
 /** Cliente perezoso: solo se crea cuando hay configuración. */
 export async function obtenerClienteNube(): Promise<SupabaseClient | null> {
-  const url = process.env.NEXT_PUBLIC_SUPABASE_URL?.trim() ?? "";
+  const url = normalizarUrlSupabase(process.env.NEXT_PUBLIC_SUPABASE_URL);
   const anon = process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY?.trim() ?? "";
   if (!url || !anon) return null;
   if (!cliente) {

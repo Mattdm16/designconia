@@ -10,6 +10,7 @@ import {
   construirFilaProyectoNube,
   nombreSugeridoDeEstado,
   normalizarNombreProyectoNube,
+  normalizarUrlSupabase,
   traducirErrorAuth,
   validarFilaProyecto,
   validarResumenProyectoNube
@@ -136,6 +137,10 @@ prueba("validarFilaProyecto y validarResumenProyectoNube rechazan basura", () =>
   assert(normalizarNombreProyectoNube("   ", "Respaldo").length > 0, "nombre vacío usa respaldo");
   assert(nombreSugeridoDeEstado(estadoValido("Mi Carrera")) === "Mi Carrera", "respeta nombre explícito");
   assert(traducirErrorAuth("Invalid login credentials").includes("incorrectos"), "traduce errores Auth");
+  assert(
+    normalizarUrlSupabase("https://abcxyz.supabase.co/rest/v1/") === "https://abcxyz.supabase.co",
+    "normalizarUrlSupabase limpia rutas como /rest/v1"
+  );
 });
 
 /* ---------------------------------------------------------------- */
