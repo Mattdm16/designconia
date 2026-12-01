@@ -251,6 +251,24 @@ export function useNube({
     if (!nubeDisponible() || !hidratado) return;
     let vivo = true;
     let desuscribir: (() => void) | null = null;
+
+    // Detecta `type=recovery` antes de que `createClient` limpie el hash de la URL.
+    const esRecuperacionEnUrl = (() => {
+      try {
+        const hashParams = new URLSearchParams(window.location.hash.replace(/^#/, ""));
+        const queryParams = new URLSearchParams(window.location.search);
+        return hashParams.get("type") === "recovery" || queryParams.get("type") === "recovery";
+      } catch {
+        return false;
+      }
+    })();
+
+    if (esRecuperacionEnUrl) {
+      setModoAuth("nueva_clave");
+      setAuthMensaje("Escribe tu nueva contraseña para completar la recuperación.");
+      setModalAuthAbierto(true);
+    }
+
     void (async () => {
       const cliente = await obtenerClienteNube();
       if (!vivo || !cliente) return;

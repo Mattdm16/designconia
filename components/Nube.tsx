@@ -161,6 +161,14 @@ export function NubePanel({
           </button>
           <button
             type="button"
+            onClick={() => onAbrirAuth("nueva_clave")}
+            disabled={ocupado}
+            className="rounded-full border border-black/10 bg-white px-2.5 py-1 text-[11px] font-medium text-black/70 hover:border-black/25 disabled:opacity-40"
+          >
+            Cambiar contraseña
+          </button>
+          <button
+            type="button"
             onClick={onSalir}
             disabled={ocupado}
             className="rounded-full border border-black/10 bg-white px-2.5 py-1 text-[11px] font-medium text-terracotta hover:border-terracotta/40 disabled:opacity-40"
