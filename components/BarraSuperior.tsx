@@ -5,6 +5,7 @@ import { useEffect, useRef, useState } from "react";
 import type { DocMenuItem } from "@/components/Chat";
 import { BotonTema } from "@/components/BotonTema";
 import { Icono } from "@/components/Icono";
+import type { EstadoSyncNube } from "@/hooks/useNube";
 import type { ModuloActivo } from "@/hooks/useProyectoStore";
 
 /** Barra superior unificada: cambio rápido entre documentos, estado de nube y acciones. */
@@ -20,6 +21,14 @@ export function BarraSuperior({
   onNuevoDocumento,
   onNuevoHilo,
   hayCambiosSinSubir,
+  nubeLista = false,
+  nubeEmail = null,
+  proyectoActivoNombre = null,
+  estadoSync = "sin_sesion",
+  onAbrirAuth,
+  onGuardarNube,
+  onIrNube,
+  onSalirNube,
   temaOscuro,
   onAlternarTema,
   onIrProyecto,
@@ -38,6 +47,14 @@ export function BarraSuperior({
   onNuevoDocumento: (modulo: ModuloActivo) => void;
   onNuevoHilo: () => void;
   hayCambiosSinSubir: boolean;
+  nubeLista?: boolean;
+  nubeEmail?: string | null;
+  proyectoActivoNombre?: string | null;
+  estadoSync?: EstadoSyncNube;
+  onAbrirAuth?: () => void;
+  onGuardarNube?: () => void;
+  onIrNube?: () => void;
+  onSalirNube?: () => void;
   temaOscuro: boolean;
   onAlternarTema: () => void;
   onIrProyecto: () => void;
@@ -46,20 +63,32 @@ export function BarraSuperior({
   onAbrirDocumentoFinal?: () => void;
 }) {
   const [menuAbierto, setMenuAbierto] = useState(false);
+  const [menuCuentaAbierto, setMenuCuentaAbierto] = useState(false);
   const menuRef = useRef<HTMLDivElement>(null);
   const triggerRef = useRef<HTMLButtonElement>(null);
+  const cuentaRef = useRef<HTMLDivElement>(null);
+  const triggerCuentaRef = useRef<HTMLButtonElement>(null);
 
   useEffect(() => {
-    if (!menuAbierto) return;
+    if (!menuAbierto && !menuCuentaAbierto) return;
     const onPointer = (e: MouseEvent) => {
-      if (menuRef.current && !menuRef.current.contains(e.target as Node)) {
+      if (menuAbierto && menuRef.current && !menuRef.current.contains(e.target as Node)) {
         setMenuAbierto(false);
+      }
+      if (menuCuentaAbierto && cuentaRef.current && !cuentaRef.current.contains(e.target as Node)) {
+        setMenuCuentaAbierto(false);
       }
     };
     const onKey = (e: KeyboardEvent) => {
       if (e.key === "Escape") {
-        setMenuAbierto(false);
-        triggerRef.current?.focus({ preventScroll: true });
+        if (menuAbierto) {
+          setMenuAbierto(false);
+          triggerRef.current?.focus({ preventScroll: true });
+        }
+        if (menuCuentaAbierto) {
+          setMenuCuentaAbierto(false);
+          triggerCuentaRef.current?.focus({ preventScroll: true });
+        }
       }
     };
     document.addEventListener("mousedown", onPointer);
@@ -68,7 +97,7 @@ export function BarraSuperior({
       document.removeEventListener("mousedown", onPointer);
       document.removeEventListener("keydown", onKey);
     };
-  }, [menuAbierto]);
+  }, [menuAbierto, menuCuentaAbierto]);
 
   const indicadorSalud = asistenteFalla ? (
     <button
@@ -185,6 +214,123 @@ export function BarraSuperior({
     </div>
   );
 
+  const colorPuntoSync =
+    estadoSync === "sincronizado"
+      ? "bg-rainfall"
+      : estadoSync === "guardando"
+        ? "bg-mist"
+        : estadoSync === "pendiente" || estadoSync === "conflicto" || estadoSync === "error"
+          ? "bg-terracotta"
+          : "bg-black/35";
+
+  const textoCortoSync =
+    estadoSync === "sincronizado"
+      ? "Guardado"
+      : estadoSync === "guardando"
+        ? "Guardando…"
+        : estadoSync === "pendiente"
+          ? "Por subir"
+          : estadoSync === "conflicto"
+            ? "Conflicto"
+            : estadoSync === "error"
+              ? "Sin sync"
+              : "Cuenta";
+
+  const controlCuenta = !nubeLista ? (
+    hayCambiosSinSubir ? (
+      <button
+        type="button"
+        onClick={onIrNube ?? onIrProyecto}
+        title="Tienes cambios locales pendientes de subir a la nube"
+        className="inline-flex items-center gap-1 rounded-full bg-terracotta/15 px-2.5 py-1 text-[11px] font-medium text-redwood hover:bg-terracotta/25"
+      >
+        Sin subir
+      </button>
+    ) : null
+  ) : !nubeEmail ? (
+    <button
+      type="button"
+      onClick={onAbrirAuth}
+      title="Iniciar sesión o crear cuenta para sincronizar tus proyectos en la nube"
+      className="inline-flex shrink-0 items-center gap-1.5 rounded-full border border-black/15 bg-white px-3 py-1.5 text-xs font-medium text-black/80 hover:border-terracotta/45 hover:text-black"
+    >
+      <Icono nombre="nube" className="h-3.5 w-3.5 text-terracotta" />
+      <span>Entrar</span>
+    </button>
+  ) : (
+    <div className="relative" ref={cuentaRef}>
+      <button
+        ref={triggerCuentaRef}
+        type="button"
+        onClick={() => setMenuCuentaAbierto((v) => !v)}
+        aria-expanded={menuCuentaAbierto}
+        aria-haspopup="menu"
+        title={`${nubeEmail}${proyectoActivoNombre ? ` · ${proyectoActivoNombre}` : ""}`}
+        className="inline-flex max-w-[13rem] items-center gap-1.5 rounded-full border border-black/15 bg-white px-2.5 py-1.5 text-[11.5px] font-medium text-black/80 hover:border-black/30"
+      >
+        <span className={`h-2 w-2 shrink-0 rounded-full ${colorPuntoSync}`} aria-hidden="true" />
+        <span className="truncate">{proyectoActivoNombre || textoCortoSync}</span>
+        <Icono
+          nombre="chevron"
+          className={`h-3 w-3 shrink-0 text-black/55 transition-transform ${menuCuentaAbierto ? "rotate-90" : ""}`}
+        />
+      </button>
+
+      {menuCuentaAbierto && (
+        <div
+          role="menu"
+          className="absolute right-0 top-full z-40 mt-1.5 w-64 max-w-[calc(100vw-2rem)] rounded-2xl border border-black/10 bg-crema p-2 shadow-burbuja"
+        >
+          <div className="border-b border-black/10 px-2 pb-2">
+            <p className="truncate text-[11.5px] font-semibold text-black">{nubeEmail}</p>
+            <p className="mt-0.5 truncate text-[11px] text-black/60">
+              {proyectoActivoNombre ? `${proyectoActivoNombre} · ${textoCortoSync}` : "Trabajo local sin vincular"}
+            </p>
+          </div>
+          <div className="mt-1.5 space-y-0.5">
+            {onGuardarNube && estadoSync !== "sin_vincular" && (
+              <button
+                type="button"
+                role="menuitem"
+                onClick={() => {
+                  setMenuCuentaAbierto(false);
+                  onGuardarNube();
+                }}
+                className="flex w-full items-center gap-2 rounded-xl px-2.5 py-1.5 text-left text-[12px] hover:bg-black/[0.05]"
+              >
+                <Icono nombre="subir" className="h-3.5 w-3.5 text-rainfall" /> Guardar en la nube ahora
+              </button>
+            )}
+            <button
+              type="button"
+              role="menuitem"
+              onClick={() => {
+                setMenuCuentaAbierto(false);
+                (onIrNube ?? onIrProyecto)();
+              }}
+              className="flex w-full items-center gap-2 rounded-xl px-2.5 py-1.5 text-left text-[12px] hover:bg-black/[0.05]"
+            >
+              <Icono nombre="nube" className="h-3.5 w-3.5 text-black/65" /> Mis proyectos en la nube
+            </button>
+            {onSalirNube && (
+              <button
+                type="button"
+                role="menuitem"
+                onClick={() => {
+                  setMenuCuentaAbierto(false);
+                  onSalirNube();
+                }}
+                className="flex w-full items-center gap-2 rounded-xl px-2.5 py-1.5 text-left text-[12px] text-terracotta hover:bg-black/[0.05]"
+              >
+                <Icono nombre="cerrar" className="h-3.5 w-3.5" /> Cerrar sesión
+              </button>
+            )}
+          </div>
+        </div>
+      )}
+    </div>
+  );
+
   if (variante === "inicio") {
     return (
       <header className="relative z-20 flex shrink-0 flex-wrap items-center gap-2.5 px-4 py-3 sm:px-6">
@@ -203,17 +349,10 @@ export function BarraSuperior({
           <Icono nombre="carpeta" className="h-3.5 w-3.5" />
           <span className="hidden sm:inline">Proyecto</span>
         </button>
-        {hayCambiosSinSubir && (
-          <button
-            type="button"
-            onClick={onIrProyecto}
-            title="Tienes cambios locales pendientes de subir a tu cuenta"
-            className="inline-flex items-center gap-1 rounded-full bg-terracotta/15 px-2.5 py-1 text-[11px] font-medium text-redwood hover:bg-terracotta/25"
-          >
-            Sin subir
-          </button>
-        )}
-        <div className="ml-auto">{indicadorSalud}</div>
+        <div className="ml-auto flex items-center gap-2.5">
+          {indicadorSalud}
+          {controlCuenta}
+        </div>
       </header>
     );
   }
@@ -233,19 +372,9 @@ export function BarraSuperior({
       {indicadorSalud}
       {selectorDocumentos}
 
-      {hayCambiosSinSubir && (
-        <button
-          type="button"
-          onClick={onIrProyecto}
-          title="Tienes cambios locales pendientes de subir a la nube"
-          className="inline-flex items-center gap-1 rounded-full bg-terracotta/15 px-2.5 py-1 text-[11px] font-medium text-redwood hover:bg-terracotta/25"
-        >
-          Cambios sin subir
-        </button>
-      )}
-
       <div className="ml-auto flex items-center gap-1.5">
         <BotonTema oscuro={temaOscuro} onCambiar={onAlternarTema} />
+        {controlCuenta}
         <button
           type="button"
           onClick={onIrProyecto}

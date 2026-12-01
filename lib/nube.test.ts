@@ -1,11 +1,19 @@
 /**
- * Suite autónoma para la capa nube (construcción y validación del payload).
+ * Suite autónoma para la capa nube (multi-proyecto, validación y Auth helpers).
  * Uso: node lib/nube.test.ts
  *
  * No toca red ni variables de entorno: solo las funciones puras.
  */
 
-import { construirFilaProyecto, validarFilaProyecto } from "./nube.ts";
+import {
+  construirFilaProyecto,
+  construirFilaProyectoNube,
+  nombreSugeridoDeEstado,
+  normalizarNombreProyectoNube,
+  traducirErrorAuth,
+  validarFilaProyecto,
+  validarResumenProyectoNube
+} from "./nube.ts";
 import type { EstadoGuardadoV3 } from "./proyecto.ts";
 import { normalizarMicrocurriculo } from "./schema.ts";
 
@@ -20,12 +28,12 @@ function assert(condicion: unknown, mensaje: string): asserts condicion {
   if (!condicion) throw new Error(mensaje);
 }
 
-function estadoValido(): EstadoGuardadoV3 {
+function estadoValido(nombreProyecto = "Proyecto"): EstadoGuardadoV3 {
   return {
     version: 3,
     proyecto: {
       id: "proyecto-1",
-      nombre: "Proyecto",
+      nombre: nombreProyecto,
       marcos: [],
       programas: [],
       asignaturas: [
@@ -73,6 +81,20 @@ prueba("construirFilaProyecto arma la fila del propietario", () => {
   assert(fila.datos.proyecto.id === "proyecto-1", "el agregado viaja completo");
 });
 
+prueba("construirFilaProyectoNube calcula conteos y nombre sugerido", () => {
+  const sinNombre = construirFilaProyectoNube("uid-1", estadoValido("Proyecto"), "0.1.0");
+  assert(sinNombre.nombre === "Álgebra", "sugiere el nombre del primer documento si el proyecto es genérico");
+  assert(sinNombre.total_marcos === 0 && sinNombre.total_programas === 0 && sinNombre.total_asignaturas === 1, "conteos exactos");
+  assert(sinNombre.id === undefined, "sin id en creación nueva");
+
+  const conNombre = construirFilaProyectoNube("uid-1", estadoValido("Plan 2027"), "0.1.0", {
+    id: "uuid-99",
+    nombre: "  Ingeniería   2027 "
+  });
+  assert(conNombre.id === "uuid-99", "conserva id en actualización");
+  assert(conNombre.nombre === "Ingeniería 2027", "normaliza espacios del nombre");
+});
+
 prueba("construirFilaProyecto rechaza estado inválido o sin dueño", () => {
   let lanzoEstado = false;
   try {
@@ -90,13 +112,30 @@ prueba("construirFilaProyecto rechaza estado inválido o sin dueño", () => {
   assert(lanzoDueno, "sin propietario se rechaza");
 });
 
-prueba("validarFilaProyecto solo acepta V3", () => {
+prueba("validarFilaProyecto y validarResumenProyectoNube rechazan basura", () => {
   const estado = estadoValido();
   assert(validarFilaProyecto({ datos: estado }) !== null, "fila válida se acepta");
   assert(validarFilaProyecto({ datos: { version: 2 } }) === null, "versión vieja se rechaza");
   assert(validarFilaProyecto(null) === null, "nulo se rechaza");
   assert(validarFilaProyecto("texto") === null, "texto se rechaza");
   assert(validarFilaProyecto({ datos: "cadena" }) === null, "datos no objeto se rechaza");
+
+  const resumen = validarResumenProyectoNube({
+    id: "proj-1",
+    nombre: "Curricular 2026",
+    total_marcos: 2,
+    total_programas: 3,
+    total_asignaturas: 12,
+    actualizado_en: "2026-11-30T12:00:00Z"
+  });
+  assert(
+    resumen !== null && resumen.totalMarcos === 2 && resumen.totalAsignaturas === 12,
+    "resumen válido se normaliza"
+  );
+  assert(validarResumenProyectoNube({ nombre: "Sin id" }) === null, "resumen sin id se rechaza");
+  assert(normalizarNombreProyectoNube("   ", "Respaldo").length > 0, "nombre vacío usa respaldo");
+  assert(nombreSugeridoDeEstado(estadoValido("Mi Carrera")) === "Mi Carrera", "respeta nombre explícito");
+  assert(traducirErrorAuth("Invalid login credentials").includes("incorrectos"), "traduce errores Auth");
 });
 
 /* ---------------------------------------------------------------- */

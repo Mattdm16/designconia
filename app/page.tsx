@@ -2,12 +2,13 @@
 
 import { useCallback, useEffect, useRef, useState } from "react";
 
+import { AuthModal } from "@/components/AuthModal";
 import { BarraSuperior } from "@/components/BarraSuperior";
 import { type DocMenuItem } from "@/components/Chat";
 import { ChatPanel } from "@/components/ChatPanel";
 import { DocumentoFinal } from "@/components/DocumentoFinal";
 import { Icono } from "@/components/Icono";
-import { ProyectoHub, type AccionDocumento } from "@/components/Proyecto";
+import { ProyectoHub, type AccionDocumento, type PestanaProyecto } from "@/components/Proyecto";
 import { MarcoFicha } from "@/components/ficha/Marco";
 import { MesoFicha } from "@/components/ficha/Meso";
 import { MicrocurriculoFicha } from "@/components/ficha/Microcurriculo";
@@ -28,6 +29,10 @@ export default function Page() {
   const [pildoraBorrador, setPildoraBorrador] = useState(false);
   const [chatVisible, setChatVisible] = useState(true);
   const [espacio, setEspacio] = useState<"trabajo" | "proyecto">("trabajo");
+  const [pestanaProyectoSolicitada, setPestanaProyectoSolicitada] = useState<{
+    id: PestanaProyecto;
+    seq: number;
+  } | null>(null);
   const [modoDiseno, setModoDiseno] = useState(false);
   const [temaOscuro, setTemaOscuro] = useState(false);
 
@@ -83,9 +88,36 @@ export default function Page() {
   });
   resetChatUIRef.current = chat.resetChatUI;
 
-  const nube = useNube(
-    store.versionProyecto,
-    () => store.guardarVistaActual() ?? store.estadoV3Ref.current
+  const nube = useNube({
+    hidratado: store.hidratado,
+    versionProyecto: store.versionProyecto,
+    obtenerEstadoActual: () => store.guardarVistaActual() ?? store.estadoV3Ref.current,
+    reemplazarEstadoProyecto: store.reemplazarEstadoProyecto,
+    renombrarProyectoActual: store.renombrarProyectoActual,
+    mostrarAviso
+  });
+
+  const irAProyecto = (pestana?: PestanaProyecto) => {
+    if (pestana) {
+      setPestanaProyectoSolicitada((prev) => ({ id: pestana, seq: (prev?.seq ?? 0) + 1 }));
+    }
+    setEspacio("proyecto");
+  };
+
+  const modalAuth = (
+    <AuthModal
+      abierto={nube.modalAuthAbierto}
+      modo={nube.modoAuth}
+      ocupado={nube.nubeOcupado}
+      mensaje={nube.authMensaje}
+      onCambiarModo={nube.setModoAuth}
+      onCerrar={nube.cerrarModalAuth}
+      onEntrarContrasena={nube.entrarContrasena}
+      onCrearCuenta={nube.crearCuenta}
+      onEntrarEnlace={nube.entrarEnlaceMagico}
+      onRecuperar={nube.recuperarContrasena}
+      onCambiarContrasena={nube.cambiarContrasena}
+    />
   );
 
   const esMacro = store.moduloActivo === "macro";
@@ -358,10 +390,20 @@ export default function Page() {
           nubeEmail={nube.nubeEmail}
           nubeOcupado={nube.nubeOcupado}
           nubeMensaje={nube.nubeMensaje}
-          onEntrarNube={nube.entrarNube}
+          proyectosNube={nube.proyectosNube}
+          proyectoActivoId={nube.proyectoActivoId}
+          proyectoActivoNombre={nube.proyectoActivoNombre}
+          estadoSync={nube.estadoSync}
+          onAbrirAuth={nube.abrirModalAuth}
           onSalirNube={nube.salirNube}
-          onSubirNube={nube.subirNube}
-          onBajarNube={nube.bajarNube}
+          onRefrescarNube={nube.refrescarProyectosNube}
+          onCrearProyectoNube={nube.crearProyectoEnNube}
+          onAbrirProyectoNube={nube.abrirDesdeNube}
+          onGuardarAhoraNube={nube.guardarAhoraNube}
+          onRecargarRemotoNube={nube.recargarDesdeNubeActivo}
+          onRenombrarProyectoNube={nube.renombrarEnNube}
+          onEliminarProyectoNube={nube.eliminarDeNube}
+          pestanaSolicitada={pestanaProyectoSolicitada}
           estadoAsistente={claveIA.etiquetaSalud}
           asistenteFalla={claveIA.asistenteFalla}
           hayClave={claveIA.claveUsuario !== null}
@@ -376,6 +418,7 @@ export default function Page() {
           onVolver={() => setEspacio("trabajo")}
         />
         {aviso && <Aviso texto={aviso} onCerrar={() => setAviso(null)} />}
+        {modalAuth}
       </div>
     );
   }
@@ -403,9 +446,17 @@ export default function Page() {
           onNuevoDocumento={nuevoDocConGuarda}
           onNuevoHilo={nuevoHiloConGuarda}
           hayCambiosSinSubir={nube.hayCambiosSinSubir}
+          nubeLista={nube.nubeLista}
+          nubeEmail={nube.nubeEmail}
+          proyectoActivoNombre={nube.proyectoActivoNombre}
+          estadoSync={nube.estadoSync}
+          onAbrirAuth={() => nube.abrirModalAuth("login")}
+          onGuardarNube={() => void nube.guardarAhoraNube()}
+          onIrNube={() => irAProyecto("ajustes")}
+          onSalirNube={() => void nube.salirNube()}
           temaOscuro={temaOscuro}
           onAlternarTema={alternarTema}
-          onIrProyecto={() => setEspacio("proyecto")}
+          onIrProyecto={() => irAProyecto()}
         />
         <main className="relative z-10 flex min-h-0 flex-1 flex-col px-3 pb-4 sm:px-6">
           {store.avisoPersistencia && <AvisoPersistencia texto={store.avisoPersistencia} />}
@@ -449,6 +500,7 @@ export default function Page() {
           />
         </main>
         {aviso && <Aviso texto={aviso} onCerrar={() => setAviso(null)} />}
+        {modalAuth}
       </div>
     );
   }
@@ -473,6 +525,7 @@ export default function Page() {
           />
         </div>
         {aviso && <Aviso texto={aviso} onCerrar={() => setAviso(null)} />}
+        {modalAuth}
       </div>
     );
   }
@@ -541,9 +594,17 @@ export default function Page() {
           onNuevoDocumento={nuevoDocConGuarda}
           onNuevoHilo={nuevoHiloConGuarda}
           hayCambiosSinSubir={nube.hayCambiosSinSubir}
+          nubeLista={nube.nubeLista}
+          nubeEmail={nube.nubeEmail}
+          proyectoActivoNombre={nube.proyectoActivoNombre}
+          estadoSync={nube.estadoSync}
+          onAbrirAuth={() => nube.abrirModalAuth("login")}
+          onGuardarNube={() => void nube.guardarAhoraNube()}
+          onIrNube={() => irAProyecto("ajustes")}
+          onSalirNube={() => void nube.salirNube()}
           temaOscuro={temaOscuro}
           onAlternarTema={alternarTema}
-          onIrProyecto={() => setEspacio("proyecto")}
+          onIrProyecto={() => irAProyecto()}
           disenoDisponible={Boolean(store.disenoScope)}
           fichaLista={store.fichaLista}
           onAbrirDocumentoFinal={() => {
@@ -641,6 +702,7 @@ export default function Page() {
       </div>
 
       {aviso && <Aviso texto={aviso} onCerrar={() => setAviso(null)} />}
+      {modalAuth}
     </div>
   );
 }

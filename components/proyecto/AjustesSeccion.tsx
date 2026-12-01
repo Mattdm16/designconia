@@ -5,7 +5,9 @@ import { ClaveIAPanel } from "@/components/ClaveIA";
 import { Icono } from "@/components/Icono";
 import { NubePanel } from "@/components/Nube";
 import type { EntradaConfigIA } from "@/hooks/useClaveIA";
+import type { EstadoSyncNube, ModoAuthNube } from "@/hooks/useNube";
 import type { ConfigIASesion } from "@/lib/clave";
+import type { ResumenProyectoNube } from "@/lib/nube";
 
 export function AjustesSeccion({
   temaOscuro,
@@ -14,10 +16,19 @@ export function AjustesSeccion({
   nubeEmail,
   nubeOcupado,
   nubeMensaje,
-  onEntrarNube,
+  proyectosNube,
+  proyectoActivoId,
+  proyectoActivoNombre,
+  estadoSync,
+  onAbrirAuth,
   onSalirNube,
-  onSubirNube,
-  onBajarNube,
+  onRefrescarNube,
+  onCrearProyectoNube,
+  onAbrirProyectoNube,
+  onGuardarAhoraNube,
+  onRecargarRemotoNube,
+  onRenombrarProyectoNube,
+  onEliminarProyectoNube,
   estadoAsistente,
   asistenteFalla,
   hayClave,
@@ -34,10 +45,19 @@ export function AjustesSeccion({
   nubeEmail: string | null;
   nubeOcupado: boolean;
   nubeMensaje: string | null;
-  onEntrarNube: (email: string) => void;
+  proyectosNube: ResumenProyectoNube[];
+  proyectoActivoId: string | null;
+  proyectoActivoNombre: string | null;
+  estadoSync: EstadoSyncNube;
+  onAbrirAuth: (modo: ModoAuthNube) => void;
   onSalirNube: () => void;
-  onSubirNube: () => void;
-  onBajarNube: () => void;
+  onRefrescarNube: () => void;
+  onCrearProyectoNube: (nombre: string, usarTrabajoActual: boolean) => void;
+  onAbrirProyectoNube: (id: string) => void;
+  onGuardarAhoraNube: (opciones?: { forzar?: boolean; nombre?: string }) => void;
+  onRecargarRemotoNube: () => void;
+  onRenombrarProyectoNube: (id: string, nuevoNombre: string) => Promise<boolean>;
+  onEliminarProyectoNube: (id: string) => void;
   estadoAsistente: string;
   asistenteFalla: boolean;
   hayClave: boolean;
@@ -70,10 +90,20 @@ export function AjustesSeccion({
           sesionEmail={nubeEmail}
           ocupado={nubeOcupado}
           mensaje={nubeMensaje}
-          onEntrar={onEntrarNube}
+          proyectos={proyectosNube}
+          proyectoActivoId={proyectoActivoId}
+          proyectoActivoNombre={proyectoActivoNombre}
+          estadoSync={estadoSync}
+          hayTrabajoLocal={hayAlgoQueBorrar}
+          onAbrirAuth={onAbrirAuth}
           onSalir={onSalirNube}
-          onSubir={onSubirNube}
-          onBajar={onBajarNube}
+          onRefrescar={onRefrescarNube}
+          onCrearProyecto={onCrearProyectoNube}
+          onAbrirProyecto={onAbrirProyectoNube}
+          onGuardarAhora={onGuardarAhoraNube}
+          onRecargarRemoto={onRecargarRemotoNube}
+          onRenombrarProyecto={onRenombrarProyectoNube}
+          onEliminarProyecto={onEliminarProyectoNube}
         />
       ) : (
         <section
@@ -94,7 +124,7 @@ export function AjustesSeccion({
             </summary>
             <p className="mt-1 leading-relaxed">
               Crea un proyecto en Supabase, ejecuta{" "}
-              <span className="font-mono">supabase/migraciones/001_proyectos.sql</span> y configura{" "}
+              <span className="font-mono">supabase/migraciones/002_multiproyectos.sql</span> y configura{" "}
               <span className="font-mono">NEXT_PUBLIC_SUPABASE_URL</span> y{" "}
               <span className="font-mono">NEXT_PUBLIC_SUPABASE_ANON_KEY</span> (ver{" "}
               <span className="font-mono">docs/NUBE.md</span>).

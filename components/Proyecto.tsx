@@ -1,6 +1,6 @@
 "use client";
 
-import { useState } from "react";
+import { useEffect, useState } from "react";
 
 import { BotonTema } from "@/components/BotonTema";
 import { Icono, type NombreIcono } from "@/components/Icono";
@@ -12,8 +12,10 @@ import {
 } from "@/components/proyecto/ExportarRespaldoSeccion";
 import { MapaArbolGrafico } from "@/components/proyecto/MapaArbolGrafico";
 import type { EntradaConfigIA } from "@/hooks/useClaveIA";
+import type { EstadoSyncNube, ModoAuthNube } from "@/hooks/useNube";
 import type { NivelCatalogo } from "@/lib/catalogo";
 import type { ConfigIASesion } from "@/lib/clave";
+import type { ResumenProyectoNube } from "@/lib/nube";
 import type { EstadoGuardadoV3, ProyectoCurricular } from "@/lib/proyecto";
 
 export type { AccionDocumento };
@@ -56,10 +58,20 @@ export function ProyectoHub({
   nubeEmail,
   nubeOcupado,
   nubeMensaje,
-  onEntrarNube,
+  proyectosNube,
+  proyectoActivoId,
+  proyectoActivoNombre,
+  estadoSync,
+  onAbrirAuth,
   onSalirNube,
-  onSubirNube,
-  onBajarNube,
+  onRefrescarNube,
+  onCrearProyectoNube,
+  onAbrirProyectoNube,
+  onGuardarAhoraNube,
+  onRecargarRemotoNube,
+  onRenombrarProyectoNube,
+  onEliminarProyectoNube,
+  pestanaSolicitada,
   estadoAsistente,
   asistenteFalla,
   hayClave,
@@ -94,10 +106,20 @@ export function ProyectoHub({
   nubeEmail: string | null;
   nubeOcupado: boolean;
   nubeMensaje: string | null;
-  onEntrarNube: (email: string) => void;
+  proyectosNube: ResumenProyectoNube[];
+  proyectoActivoId: string | null;
+  proyectoActivoNombre: string | null;
+  estadoSync: EstadoSyncNube;
+  onAbrirAuth: (modo: ModoAuthNube) => void;
   onSalirNube: () => void;
-  onSubirNube: () => void;
-  onBajarNube: () => void;
+  onRefrescarNube: () => void;
+  onCrearProyectoNube: (nombre: string, usarTrabajoActual: boolean) => void;
+  onAbrirProyectoNube: (id: string) => void;
+  onGuardarAhoraNube: (opciones?: { forzar?: boolean; nombre?: string }) => void;
+  onRecargarRemotoNube: () => void;
+  onRenombrarProyectoNube: (id: string, nuevoNombre: string) => Promise<boolean>;
+  onEliminarProyectoNube: (id: string) => void;
+  pestanaSolicitada?: { id: PestanaProyecto; seq: number } | null;
   estadoAsistente: string;
   asistenteFalla: boolean;
   hayClave: boolean;
@@ -113,6 +135,12 @@ export function ProyectoHub({
 }) {
   const [pestana, setPestana] = useState<PestanaProyecto>(() => ultimaPestanaProyecto);
   const [claveArbolMapa, setClaveArbolMapa] = useState<string | null>(null);
+
+  useEffect(() => {
+    if (!pestanaSolicitada) return;
+    ultimaPestanaProyecto = pestanaSolicitada.id;
+    setPestana(pestanaSolicitada.id);
+  }, [pestanaSolicitada]);
 
   function cambiarPestana(p: PestanaProyecto) {
     ultimaPestanaProyecto = p;
@@ -222,10 +250,19 @@ export function ProyectoHub({
           nubeEmail={nubeEmail}
           nubeOcupado={nubeOcupado}
           nubeMensaje={nubeMensaje}
-          onEntrarNube={onEntrarNube}
+          proyectosNube={proyectosNube}
+          proyectoActivoId={proyectoActivoId}
+          proyectoActivoNombre={proyectoActivoNombre}
+          estadoSync={estadoSync}
+          onAbrirAuth={onAbrirAuth}
           onSalirNube={onSalirNube}
-          onSubirNube={onSubirNube}
-          onBajarNube={onBajarNube}
+          onRefrescarNube={onRefrescarNube}
+          onCrearProyectoNube={onCrearProyectoNube}
+          onAbrirProyectoNube={onAbrirProyectoNube}
+          onGuardarAhoraNube={onGuardarAhoraNube}
+          onRecargarRemotoNube={onRecargarRemotoNube}
+          onRenombrarProyectoNube={onRenombrarProyectoNube}
+          onEliminarProyectoNube={onEliminarProyectoNube}
           estadoAsistente={estadoAsistente}
           asistenteFalla={asistenteFalla}
           hayClave={hayClave}

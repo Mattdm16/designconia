@@ -552,6 +552,7 @@ export function useProyectoStore(
         return false;
       }
       estadoV3Ref.current = guardado.estado;
+      idProyectoNuevoRef.current = guardado.estado.proyecto.id;
       recargarVistaActiva(guardado.estado);
       setVersionProyecto((v) => v + 1);
       setAvisoPersistencia(null);
@@ -560,6 +561,150 @@ export function useProyectoStore(
     },
     [recargarVistaActiva]
   );
+
+  /** Limpia las vistas y el almacenamiento local sin recargar la pestaña (uso interno y multi-proyecto). */
+  const limpiarProyectoLocalSilencioso = useCallback((): boolean => {
+    const vistaVacia = vistaMicroVacia();
+    setMicro(vistaVacia.microcurriculo);
+    setMensajes(vistaVacia.mensajes);
+    setSugerencias(SUGERENCIAS_APERTURA_NEUTRAS);
+    setIntencion(vistaVacia.intencion);
+    setSeccionActiva(null);
+    setCrudoUltimo(vistaVacia.crudo);
+
+    const vistaMacroVaciaNueva = vistaMacroVacia();
+    setMarco(vistaMacroVaciaNueva.marco);
+    setFuentes(vistaMacroVaciaNueva.fuentes);
+    setMensajesMacro(vistaMacroVaciaNueva.mensajes);
+    setSugerenciasMacro(SUGERENCIAS_APERTURA_MACRO);
+    setIntencionMacro(vistaMacroVaciaNueva.intencion);
+    setSeccionActivaMacro(vistaMacroVaciaNueva.seccionActiva);
+    setCrudoMacro(vistaMacroVaciaNueva.crudo);
+
+    const vistaMesoVaciaNueva = vistaMesoVacia();
+    setPrograma(vistaMesoVaciaNueva.programa);
+    setVinculoMarcoId(vistaMesoVaciaNueva.vinculoMarcoId);
+    setMensajesMeso(vistaMesoVaciaNueva.mensajes);
+    setSugerenciasMeso(SUGERENCIAS_APERTURA_MESO);
+    setIntencionMeso(vistaMesoVaciaNueva.intencion);
+    setSeccionActivaMeso(vistaMesoVaciaNueva.seccionActiva);
+    setCrudoMeso(vistaMesoVaciaNueva.crudo);
+
+    setModuloActivo("micro");
+    undoStackRef.current = [];
+    setPuedeDeshacerIA(false);
+    onResetUIRef.current?.();
+
+    estadoV3Ref.current = null;
+    idProyectoNuevoRef.current = null;
+    legadosPendientesRef.current = false;
+    docIdPorModuloRef.current = { micro: null, macro: null, meso: null };
+    scopeV3NoSoportadoRef.current = false;
+    setScopeV3NoSoportado(false);
+
+    const clavesFallidas: string[] = [];
+    for (const clave of CLAVES_PERSISTENCIA_PROYECTO) {
+      try {
+        window.localStorage.removeItem(clave);
+        if (window.localStorage.getItem(clave) !== null) clavesFallidas.push(clave);
+      } catch {
+        clavesFallidas.push(clave);
+      }
+    }
+
+    if (clavesFallidas.length) {
+      bloqueoPersistenciaRef.current = true;
+      setPersistenciaBloqueada(true);
+      setDatosNoRecuperables(true);
+      setAvisoPersistencia(
+        "No pude confirmar la limpieza de todas las claves del proyecto. No guardaré encima de los restos."
+      );
+      return false;
+    }
+
+    bloqueoPersistenciaRef.current = false;
+    setPersistenciaBloqueada(false);
+    setDatosNoRecuperables(false);
+    setAvisoPersistencia(null);
+    setVersionProyecto((v) => v + 1);
+    return true;
+  }, []);
+
+  /** Reemplaza todo el proyecto activo sin recargar la ventana (al abrir o crear en la nube). */
+  const reemplazarEstadoProyecto = useCallback(
+    (estado: EstadoGuardadoV3 | null, opciones?: { mensaje?: string; silencioso?: boolean }): boolean => {
+      if (estado === null) {
+        const ok = limpiarProyectoLocalSilencioso();
+        if (ok && opciones?.mensaje && !opciones.silencioso) {
+          mostrarAvisoRef.current(opciones.mensaje);
+        }
+        return ok;
+      }
+      const guardado = guardarEstadoV3(window.localStorage, estado);
+      if (!guardado.ok) {
+        setAvisoPersistencia(
+          "No se pudo guardar el proyecto recibido en el almacenamiento de este navegador."
+        );
+        return false;
+      }
+      const limpio = guardado.estado;
+      estadoV3Ref.current = limpio;
+      idProyectoNuevoRef.current = limpio.proyecto.id;
+      bloqueoPersistenciaRef.current = false;
+      scopeV3NoSoportadoRef.current = false;
+      legadosPendientesRef.current = false;
+      setPersistenciaBloqueada(false);
+      setScopeV3NoSoportado(false);
+      setDatosNoRecuperables(false);
+      setAvisoPersistencia(null);
+
+      docIdPorModuloRef.current = {
+        micro:
+          limpio.seleccion.modulo === "micro"
+            ? limpio.seleccion.documentoId
+            : (limpio.proyecto.asignaturas[0]?.id ?? null),
+        macro:
+          limpio.seleccion.modulo === "macro"
+            ? limpio.seleccion.documentoId
+            : (limpio.proyecto.marcos[0]?.id ?? null),
+        meso:
+          limpio.seleccion.modulo === "meso"
+            ? limpio.seleccion.documentoId
+            : (limpio.proyecto.programas[0]?.id ?? null)
+      };
+
+      const sigModulo: ModuloActivo =
+        limpio.seleccion.modulo === "macro"
+          ? "macro"
+          : limpio.seleccion.modulo === "meso"
+            ? "meso"
+            : "micro";
+      setModuloActivo(sigModulo);
+      recargarVistaActiva(limpio);
+      undoStackRef.current = [];
+      setPuedeDeshacerIA(false);
+      onResetUIRef.current?.();
+      setVersionProyecto((v) => v + 1);
+      if (opciones?.mensaje && !opciones.silencioso) {
+        mostrarAvisoRef.current(opciones.mensaje);
+      }
+      return true;
+    },
+    [limpiarProyectoLocalSilencioso, recargarVistaActiva]
+  );
+
+  /** Actualiza el nombre visible del proyecto activo en el estado local. */
+  const renombrarProyectoActual = useCallback((nuevoNombre: string): boolean => {
+    const base = guardarVistaActualRef.current() ?? estadoV3Ref.current;
+    if (!base) return false;
+    const limpio = nuevoNombre.trim().slice(0, 120);
+    if (!limpio) return false;
+    const siguiente: EstadoGuardadoV3 = {
+      ...base,
+      proyecto: { ...base.proyecto, nombre: limpio }
+    };
+    return persistirProyectoRef.current(siguiente);
+  }, []);
 
   /* -------- Deshacer último turno de IA -------- */
   const guardarSnapshotUndo = useCallback((modulo: ModuloActivo) => {
@@ -1437,6 +1582,8 @@ export function useProyectoStore(
     importarRespaldo,
     leerRespaldoParaFusion,
     importarDocumentoDeRespaldo,
+    reemplazarEstadoProyecto,
+    renombrarProyectoActual,
     guardarMarca,
     guardarFormal,
     puedeDeshacerIA,
